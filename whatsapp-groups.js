@@ -379,7 +379,8 @@
       if(!phone)return alert('Informe o número do WhatsApp com DDD.');
       btn.disabled=true;
       try{
-        if(!getToken())await createDeviceToken();
+        clearToken();
+        await createDeviceToken();
         const state=await gatewayRequest('/pairing-code',{phone});
         renderState(root,state);
         watchConnection(root);
@@ -392,7 +393,8 @@
       const btn=e.currentTarget;
       btn.disabled=true;
       try{
-        if(!getToken())await createDeviceToken();
+        clearToken();
+        await createDeviceToken();
         const state=await gatewayRequest('/connect');
         renderState(root,state);
         watchConnection(root);
