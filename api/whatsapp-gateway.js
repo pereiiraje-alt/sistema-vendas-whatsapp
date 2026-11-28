@@ -48,23 +48,32 @@ module.exports=async(req,res)=>{
       return res.status(403).json({error:'Esta conexão do WhatsApp foi substituída. Gere um novo código.'});
     }
 
-    const controller=new AbortController();
     const timeoutMs=action==='disconnect'?12000:35000;
-    const timeout=setTimeout(()=>controller.abort(),timeoutMs);
-
     let upstream=null;
     let upstreamError=null;
-    try{
-      upstream=await fetch(GATEWAY_API+'/'+action,{
-        method:'POST',
-        headers:{'Content-Type':'application/json'},
-        body:JSON.stringify({...body,action:undefined,token:deviceToken}),
-        signal:controller.signal
-      });
-    }catch(error){
-      upstreamError=error;
-    }finally{
-      clearTimeout(timeout);
+
+    for(let attempt=1;attempt<=3;attempt++){
+      const controller=new AbortController();
+      const timeout=setTimeout(()=>controller.abort(),timeoutMs);
+      try{
+        upstream=await fetch(GATEWAY_API+'/'+action,{
+          method:'POST',
+          headers:{'Content-Type':'application/json'},
+          body:JSON.stringify({...body,action:undefined,token:deviceToken}),
+          signal:controller.signal
+        });
+        upstreamError=null;
+
+        if(![502,503,504].includes(upstream.status))break;
+        upstreamError=new Error('Gateway temporariamente indisponível ('+upstream.status+')');
+      }catch(error){
+        upstreamError=error;
+      }finally{
+        clearTimeout(timeout);
+      }
+
+      if(action==='disconnect')break;
+      if(attempt<3)await new Promise(r=>setTimeout(r,attempt*700));
     }
 
     if(action==='disconnect'){
@@ -97,7 +106,12 @@ module.exports=async(req,res)=>{
       });
     }
 
-    if(upstreamError)throw upstreamError;
+    if(upstreamError||!upstream){
+      const detail=String(upstreamError?.message||'Falha temporária de comunicação com o WhatsApp.');
+      throw new Error(/upstream connect|disconnect\/reset|remote connection failure|fetch failed/i.test(detail)
+        ?'O gateway do WhatsApp reiniciou durante a conexão. Tente novamente em alguns segundos.'
+        :detail);
+    }
 
     const raw=await upstream.text();
     res.status(upstream.status);
