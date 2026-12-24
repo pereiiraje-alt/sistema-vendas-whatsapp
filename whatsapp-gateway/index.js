@@ -2,6 +2,7 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
+import {createHash} from 'node:crypto';
 import makeWASocket,{DisconnectReason,useMultiFileAuthState,fetchLatestWaWebVersion,Browsers} from '@whiskeysockets/baileys';
 import QRCode from 'qrcode';
 import pino from 'pino';
@@ -12,6 +13,8 @@ const SUPABASE_KEY=process.env.SUPABASE_KEY||'';
 const GATEWAY_SECRET=process.env.GATEWAY_SECRET||'';
 const logger=pino({level:'silent'});
 const sessions=new Map();
+const VERSION='central-13-group-progress';
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 
 if(!SUPABASE_KEY) console.warn('SUPABASE_KEY não configurada');
 if(!GATEWAY_SECRET) console.warn('GATEWAY_SECRET não configurado; auto-resume desativado');
@@ -19,6 +22,7 @@ if(!GATEWAY_SECRET) console.warn('GATEWAY_SECRET não configurado; auto-resume d
 async function getLiveWhatsAppVersion(){
   try{
     const response=await fetch('https://web.whatsapp.com/sw.js',{
+      signal:AbortSignal.timeout(10000),
       headers:{
         'sec-fetch-site':'none',
         'user-agent':'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36'
@@ -38,6 +42,7 @@ async function getLiveWhatsAppVersion(){
 async function rpc(name,body){
   const r=await fetch(SUPABASE_URL+'/rest/v1/rpc/'+name,{
     method:'POST',
+    signal:AbortSignal.timeout(15000),
     headers:{apikey:SUPABASE_KEY,'Content-Type':'application/json'},
     body:JSON.stringify(body)
   });
@@ -158,14 +163,16 @@ async function report(ctx){
       p_phone:ctx.phone||null,
       p_groups:ctx.groups||[],
       p_error:ctx.lastError||null,
-      p_worker_version:'central-12-fast-disconnect'
+      p_worker_version:VERSION
     });
   }catch(e){console.error('status',e.message)}
 }
 
 async function refreshGroups(ctx){
   if(!ctx.sock||ctx.state!=='ONLINE') return;
-  const all=await ctx.sock.groupFetchAllParticipating();
+  const sock=ctx.sock;
+  const all=await withTimeout(sock.groupFetchAllParticipating(),20000,'Carregar grupos');
+  if(ctx.sock!==sock||ctx.state!=='ONLINE')return;
   ctx.groups=Object.values(all||{}).map(g=>({id:g.id,name:g.subject||g.id})).sort((a,b)=>a.name.localeCompare(b.name,'pt-BR'));
   await report(ctx);
 }
@@ -185,52 +192,103 @@ async function fetchMediaBuffer(url){
   return Buffer.from(arrayBuffer);
 }
 
+function groupMessageId(jobId,jid){
+  // Stable across retries and restarts. Use the same ID even if delivery is ambiguous.
+  return '3EB0'+createHash('sha256').update(jobId+'|'+jid).digest('hex').slice(0,18).toUpperCase();
+}
+
+function isConnectionError(e){
+  const code=e?.output?.statusCode;
+  return [408,428,440,503,515].includes(code)||/connection closed|connection lost|socket closed|not connected|reconectando|timed out|timeout|excedeu/i.test(String(e?.message||e));
+}
+
+function assertOnline(ctx,sock){
+  if(ctx.state!=='ONLINE'||ctx.sock!==sock||ctx.manualDisconnect)throw new Error('WhatsApp reconectando; aguarde');
+}
+
+async function groupProgress(ctx,jobId,jid,messageId,state){
+  let error;
+  for(let attempt=0;attempt<3;attempt++){
+    try{
+      return await rpc('whatsapp_worker_group_progress',{p_token:ctx.token,p_job_id:jobId,p_group_id:jid,p_message_id:messageId,p_state:state});
+    }catch(e){error=e;if(attempt<2)await sleep(500*(attempt+1))}
+  }
+  throw error;
+}
+
+function rememberReceipt(ctx,jobId,jid,messageId){
+  ctx.receipts.set(messageId,{jobId,jid});
+  // Bound memory while keeping recent messages available for delivery receipts.
+  if(ctx.receipts.size>1000)ctx.receipts.delete(ctx.receipts.keys().next().value);
+}
+
+function receiveReceipts(ctx,updates){
+  for(const item of updates||[]){
+    const id=item.key?.id;
+    const info=ctx.receipts.get(id);
+    if(!info||item.key?.remoteJid!==info.jid)continue;
+    if(!item.receipt?.receiptTimestamp&&!item.receipt?.readTimestamp&&!item.receipt?.playedTimestamp)continue;
+    groupProgress(ctx,info.jobId,info.jid,id,'confirmed').then(()=>ctx.receipts.delete(id))
+      .catch(e=>console.warn('receipt-progress',e.message||e));
+  }
+}
+
 async function processOne(ctx){
-  if(ctx.busy||ctx.state!=='ONLINE'||!ctx.sock) return;
+  if(ctx.busy||ctx.state!=='ONLINE'||!ctx.sock||ctx.manualDisconnect) return;
   ctx.busy=true;
+  const sock=ctx.sock;
+  let job;
   try{
-    const job=await rpc('whatsapp_worker_pull',{p_token:ctx.token});
+    job=await rpc('whatsapp_worker_pull',{p_token:ctx.token});
     if(!job) return;
     try{
+      assertOnline(ctx,sock);
       const directMessage=String(job.direct_message||'').trim();
       if(directMessage){
-        const jid=await resolveDirectJid(ctx.sock,job.direct_phone);
-        await withTimeout(ctx.sock.sendMessage(jid,{text:directMessage}),20000,'Envio direto');
+        const jid=await resolveDirectJid(sock,job.direct_phone);
+        assertOnline(ctx,sock);
+        await withTimeout(sock.sendMessage(jid,{text:directMessage}),30000,'Envio direto');
       }else{
-        const targetIds=Array.isArray(job.group_ids)?job.group_ids:[];
-        if(!targetIds.length) throw new Error('Nenhum grupo selecionado');
-        if(!job.image_url) throw new Error('Produto sem foto');
+        const targetIds=[...new Set(Array.isArray(job.group_ids)?job.group_ids:[])];
+        if(!targetIds.length)throw new Error('Nenhum grupo selecionado');
         const caption=captionFor(job);
         let imageBuffer=null;
-        try{
-          imageBuffer=await fetchMediaBuffer(job.image_url);
-        }catch(e){
-          console.warn('media-download',e.message||e);
+        // Text is a safe fallback only before a WhatsApp send has started.
+        if(job.image_url){
+          try{imageBuffer=await fetchMediaBuffer(job.image_url)}
+          catch(e){console.warn('media-download',e.message||e)}
         }
         for(const jid of targetIds){
-          if(ctx.state!=='ONLINE'||!ctx.sock)throw new Error('WhatsApp reconectando; envio será repetido automaticamente');
-          let sent=false;
-          if(imageBuffer){
-            try{
-              await withTimeout(ctx.sock.sendMessage(jid,{image:imageBuffer,caption}),35000,'Envio da foto para grupo');
-              sent=true;
-            }catch(e){
-              console.warn('media-send-fallback',jid,e.message||e);
-            }
-          }
-          if(!sent){
-            await withTimeout(ctx.sock.sendMessage(jid,{text:caption}),20000,'Envio em texto para grupo');
-          }
-          await new Promise(r=>setTimeout(r,1500));
+          const previous=job.group_delivery?.[jid];
+          if(['submitted','confirmed'].includes(previous?.state))continue;
+          assertOnline(ctx,sock);
+          if(job.ends_at&&Date.parse(job.ends_at)<=Date.now())throw new Error('Leilão encerrado; envio cancelado');
+          const messageId=previous?.message_id||groupMessageId(job.id,jid);
+          const current=await groupProgress(ctx,job.id,jid,messageId,'sending');
+          if(['submitted','confirmed'].includes(current))continue;
+          if(current!=='sending')throw new Error('Fila não está mais disponível para envio');
+          assertOnline(ctx,sock);
+          rememberReceipt(ctx,job.id,jid,messageId);
+          const payload=imageBuffer?{image:imageBuffer,caption}:{text:caption};
+          // Never send a fresh text message after an ambiguous media send.
+          const sent=await withTimeout(sock.sendMessage(jid,payload,{messageId}),60000,'Envio para grupo');
+          if(sent?.key?.id!==messageId)throw new Error('WhatsApp não retornou a identificação esperada');
+          const recorded=await groupProgress(ctx,job.id,jid,messageId,'submitted');
+          if(!['submitted','confirmed'].includes(recorded))throw new Error('Envio não pôde ser registrado');
+          await sleep(1000);
         }
       }
-      ctx.lastError='';
       await rpc('whatsapp_worker_complete',{p_token:ctx.token,p_job_id:job.id,p_success:true,p_error:null});
+      ctx.lastError='';
       await report(ctx);
     }catch(e){
       ctx.lastError='Envio: '+(e.message||e);
-      await rpc('whatsapp_worker_complete',{p_token:ctx.token,p_job_id:job.id,p_success:false,p_error:e.message||String(e)}).catch(()=>{});
+      await rpc('whatsapp_worker_complete',{p_token:ctx.token,p_job_id:job.id,p_success:false,p_error:e.message||String(e)}).catch(err=>console.warn('complete',err.message));
       await report(ctx);
+      if(ctx.sock===sock&&ctx.state==='ONLINE'&&isConnectionError(e)){
+        // Close the stale socket; automatic reconnect is serialized by the close handler.
+        try{sock.end(new Error('Reconectando após falha de envio'))}catch(err){console.warn('socket-end',err.message)}
+      }
     }
   }catch(e){
     ctx.lastError='Fila: '+e.message;
@@ -238,17 +296,31 @@ async function processOne(ctx){
   }finally{ctx.busy=false}
 }
 
-async function connect(rawToken){
+function scheduleReconnect(ctx,delay){
+  if(ctx.manualDisconnect||ctx.reconnectTimer||sessions.get(ctx.token)!==ctx)return;
+  ctx.reconnectTimer=setTimeout(async()=>{
+    ctx.reconnectTimer=null;
+    if(ctx.manualDisconnect||sessions.get(ctx.token)!==ctx)return;
+    try{await connect(ctx.token,true)}
+    catch(e){console.warn('reconnect',e.message);scheduleReconnect(ctx,Math.min(60000,Math.max(2500,delay*2)))}
+  },delay);
+}
+
+async function connect(rawToken,automatic=false){
   const token=await validateToken(rawToken);
   let ctx=sessions.get(token);
   if(ctx?.state==='ONLINE'||ctx?.connecting) return ctx;
+  if(ctx&&automatic&&ctx.manualDisconnect)return ctx;
   if(!ctx){
-    ctx={token,state:'OFFLINE',phone:'',groups:[],lastError:'',qr:'',pairingCode:'',connecting:false,busy:false,sock:null,poll:null,persistTimer:null,persistPromise:null,persistAgain:false,manualDisconnect:false};
+    ctx={token,state:'OFFLINE',phone:'',groups:[],lastError:'',qr:'',pairingCode:'',connecting:false,busy:false,sock:null,poll:null,persistTimer:null,persistPromise:null,persistAgain:false,manualDisconnect:false,reconnectTimer:null,retries:0,restored:false,receipts:new Map()};
     sessions.set(token,ctx);
   }
+  clearTimeout(ctx.reconnectTimer);ctx.reconnectTimer=null;
+  ctx.manualDisconnect=false;
   ctx.connecting=true;ctx.state='CONECTANDO';ctx.lastError='';await report(ctx);
   try{
-    await restoreSession(token);
+    // Restore from database only once per running session. Do not overwrite fresh local keys on reconnect.
+    if(!ctx.restored){await restoreSession(token);ctx.restored=true}
     const {state:authState,saveCreds}=await useMultiFileAuthState(sessionDir(token));
     const version=await getLiveWhatsAppVersion();
     const sock=makeWASocket({
@@ -261,42 +333,55 @@ async function connect(rawToken){
       syncFullHistory:false,
       defaultQueryTimeoutMs:60000
     });
+    if(ctx.manualDisconnect||sessions.get(token)!==ctx){sock.end(new Error('Sessão encerrada'));return ctx}
     ctx.sock=sock;
-    sock.ev.on('creds.update',async()=>{await saveCreds();schedulePersist(ctx)});
+    sock.ev.on('creds.update',async()=>{if(ctx.sock!==sock||ctx.manualDisconnect)return;await saveCreds();schedulePersist(ctx)});
+    sock.ev.on('message-receipt.update',updates=>receiveReceipts(ctx,updates));
     sock.ev.on('connection.update',async u=>{
+      if(ctx.sock!==sock||sessions.get(token)!==ctx)return;
       if(u.qr){
-        ctx.qr=await QRCode.toDataURL(u.qr,{margin:1,width:320});
+        const qr=await QRCode.toDataURL(u.qr,{margin:1,width:320});
+        if(ctx.sock!==sock||ctx.manualDisconnect)return;
+        ctx.qr=qr;
         ctx.state='AGUARDANDO_QR';ctx.lastError='';
         await report(ctx);
       }
       if(u.connection==='open'){
-        ctx.qr='';ctx.pairingCode='';ctx.state='ONLINE';ctx.connecting=false;
+        if(ctx.manualDisconnect)return;
+        ctx.qr='';ctx.pairingCode='';ctx.state='ONLINE';ctx.connecting=false;ctx.retries=0;
+        clearTimeout(ctx.reconnectTimer);ctx.reconnectTimer=null;
         ctx.phone=String(sock.user?.id||'').split(':')[0].split('@')[0]||'';
         ctx.lastError='';
-        await persistSession(ctx).catch(()=>{});
-        await refreshGroups(ctx).catch(e=>{ctx.lastError='Grupos: '+e.message});
-        await report(ctx);
-        if(ctx.poll) clearInterval(ctx.poll);
+        if(ctx.poll)clearInterval(ctx.poll);
         ctx.poll=setInterval(()=>processOne(ctx),3000);
+        await report(ctx);
+        persistSession(ctx).catch(e=>console.warn('persist-open',e.message));
+        refreshGroups(ctx).catch(e=>console.warn('refresh-groups',e.message));
       }
       if(u.connection==='close'){
         const code=u.lastDisconnect?.error?.output?.statusCode;
         const loggedOut=code===DisconnectReason.loggedOut;
         const restartRequired=code===DisconnectReason.restartRequired;
+        const replaced=code===DisconnectReason.connectionReplaced;
         const manualDisconnect=ctx.manualDisconnect===true;
-        ctx.state=restartRequired&&!manualDisconnect?'CONECTANDO':'OFFLINE';ctx.connecting=false;ctx.qr='';
+        ctx.sock=null;ctx.connecting=false;ctx.qr='';ctx.pairingCode='';
+        ctx.state=loggedOut||manualDisconnect||replaced?'OFFLINE':'CONECTANDO';
         if(ctx.poll){clearInterval(ctx.poll);ctx.poll=null}
         if(loggedOut||manualDisconnect){
+          clearTimeout(ctx.persistTimer);ctx.persistTimer=null;
           fs.rmSync(sessionDir(token),{recursive:true,force:true});
+          ctx.restored=false;
           ctx.phone='';ctx.groups=[];ctx.lastError=manualDisconnect?'':'Sessão encerrada pelo WhatsApp.';
           await rpc('whatsapp_gateway_session_deactivate',{p_token:token}).catch(()=>{});
         }else{
-          if(restartRequired)ctx.lastError='';
-          await new Promise(r=>setTimeout(r,restartRequired?550:150));
-          await persistSession(ctx).catch(()=>{});
+          ctx.lastError=replaced?'Sessão substituída por outra conexão.':restartRequired?'':'Reconectando após queda do WhatsApp ('+(code||'sem código')+').';
+          await persistSession(ctx).catch(e=>console.warn('persist-close',e.message));
         }
         if(!manualDisconnect)await report(ctx);
-        if(!loggedOut&&!manualDisconnect) setTimeout(()=>connect(token).catch(()=>{}),restartRequired?500:2500);
+        if(!loggedOut&&!manualDisconnect&&!replaced){
+          const delay=restartRequired?800:Math.min(60000,2500*2**Math.min(ctx.retries++,5));
+          scheduleReconnect(ctx,delay);
+        }
       }
     });
     return ctx;
@@ -339,6 +424,7 @@ async function disconnect(rawToken){
 
   if(ctx){
     ctx.manualDisconnect=true;
+    clearTimeout(ctx.reconnectTimer);ctx.reconnectTimer=null;
     ctx.state='OFFLINE';
     ctx.connecting=false;
     ctx.qr='';
@@ -396,7 +482,7 @@ const server=http.createServer(async(req,res)=>{
   cors(req,res);
   if(req.method==='OPTIONS'){res.writeHead(204);res.end();return}
   res.setHeader('Content-Type','application/json; charset=utf-8');
-  if(req.method==='GET'&&(req.url==='/health'||req.url==='/health-central-2')){res.setHeader('Cache-Control','no-store');res.end(JSON.stringify({ok:true,service:'jp-leiloes-whatsapp-gateway',version:'central-12-fast-disconnect',sessions:sessions.size}));return}
+  if(req.method==='GET'&&(req.url==='/health'||req.url==='/health-central-2')){res.setHeader('Cache-Control','no-store');res.end(JSON.stringify({ok:true,service:'jp-leiloes-whatsapp-gateway',version:VERSION,sessions:sessions.size}));return}
   try{
     const data=await readJson(req);
     if(req.method==='POST'&&req.url==='/connect'){
