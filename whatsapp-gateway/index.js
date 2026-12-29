@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import {createHash} from 'node:crypto';
-import makeWASocket,{DisconnectReason,useMultiFileAuthState,fetchLatestWaWebVersion,Browsers} from '@whiskeysockets/baileys';
+import makeWASocket,{DisconnectReason,useMultiFileAuthState,fetchLatestWaWebVersion,Browsers,generateWAMessageContent} from '@whiskeysockets/baileys';
 import QRCode from 'qrcode';
 import pino from 'pino';
 
@@ -13,7 +13,7 @@ const SUPABASE_KEY=process.env.SUPABASE_KEY||'';
 const GATEWAY_SECRET=process.env.GATEWAY_SECRET||'';
 const logger=pino({level:'silent'});
 const sessions=new Map();
-const VERSION='central-13-group-progress';
+const VERSION='central-14-media-safe';
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 
 if(!SUPABASE_KEY) console.warn('SUPABASE_KEY não configurada');
@@ -173,6 +173,7 @@ async function refreshGroups(ctx){
   const sock=ctx.sock;
   const all=await withTimeout(sock.groupFetchAllParticipating(),20000,'Carregar grupos');
   if(ctx.sock!==sock||ctx.state!=='ONLINE')return;
+  for(const g of Object.values(all||{})){if(g.id&&Array.isArray(g.participants))ctx.groupMetadataCache.set(g.id,{data:g,at:Date.now()})}
   ctx.groups=Object.values(all||{}).map(g=>({id:g.id,name:g.subject||g.id})).sort((a,b)=>a.name.localeCompare(b.name,'pt-BR'));
   await report(ctx);
 }
@@ -186,9 +187,9 @@ function withTimeout(promise,ms,label){
 }
 
 async function fetchMediaBuffer(url){
-  const response=await withTimeout(fetch(url,{cache:'no-store'}),12000,'Baixar foto do produto');
+  const response=await fetch(url,{cache:'no-store',signal:AbortSignal.timeout(10000)});
   if(!response.ok)throw new Error('Não foi possível baixar a foto do produto');
-  const arrayBuffer=await withTimeout(response.arrayBuffer(),12000,'Ler foto do produto');
+  const arrayBuffer=await response.arrayBuffer();
   return Buffer.from(arrayBuffer);
 }
 
@@ -233,14 +234,40 @@ function receiveReceipts(ctx,updates){
   }
 }
 
+// Prepare media separately: uploading an image does not send anything to a group.
+// If media preparation times out, switch to text BEFORE relaying a message.
+async function prepareGroupContent(ctx,sock,job,caption){
+  if(job.image_url){
+    try{
+      const image=await withTimeout(fetchMediaBuffer(job.image_url),12000,'Baixar foto');
+      assertOnline(ctx,sock);
+      const content=await withTimeout(generateWAMessageContent({image,caption},{
+        upload:sock.waUploadToServer,mediaUploadTimeoutMs:10000,logger
+      }),15000,'Preparar foto no WhatsApp');
+      assertOnline(ctx,sock);
+      return {content,format:'image'};
+    }catch(e){
+      console.warn('group-media-preparation-failed',String(e?.message||e));
+      assertOnline(ctx,sock);
+    }
+  }
+  // No external URL preview look-up in the sending path.
+  return {content:await generateWAMessageContent({text:caption,linkPreview:null},{logger}),format:'text'};
+}
+
+function rememberMessage(ctx,jid,messageId,content){
+  ctx.messageCache.set(jid+'|'+messageId,{content,at:Date.now()});
+  if(ctx.messageCache.size>200)ctx.messageCache.delete(ctx.messageCache.keys().next().value);
+}
+
 async function processOne(ctx){
-  if(ctx.busy||ctx.state!=='ONLINE'||!ctx.sock||ctx.manualDisconnect) return;
+  if(ctx.busy||ctx.state!=='ONLINE'||!ctx.sock||ctx.manualDisconnect)return;
   ctx.busy=true;
   const sock=ctx.sock;
   let job;
   try{
     job=await rpc('whatsapp_worker_pull',{p_token:ctx.token});
-    if(!job) return;
+    if(!job)return;
     try{
       assertOnline(ctx,sock);
       const directMessage=String(job.direct_message||'').trim();
@@ -251,31 +278,42 @@ async function processOne(ctx){
       }else{
         const targetIds=[...new Set(Array.isArray(job.group_ids)?job.group_ids:[])];
         if(!targetIds.length)throw new Error('Nenhum grupo selecionado');
-        const caption=captionFor(job);
-        let imageBuffer=null;
-        // Text is a safe fallback only before a WhatsApp send has started.
-        if(job.image_url){
-          try{imageBuffer=await fetchMediaBuffer(job.image_url)}
-          catch(e){console.warn('media-download',e.message||e)}
-        }
-        for(const jid of targetIds){
-          const previous=job.group_delivery?.[jid];
-          if(['submitted','confirmed'].includes(previous?.state))continue;
-          assertOnline(ctx,sock);
-          if(job.ends_at&&Date.parse(job.ends_at)<=Date.now())throw new Error('Leilão encerrado; envio cancelado');
-          const messageId=previous?.message_id||groupMessageId(job.id,jid);
-          const current=await groupProgress(ctx,job.id,jid,messageId,'sending');
-          if(['submitted','confirmed'].includes(current))continue;
-          if(current!=='sending')throw new Error('Fila não está mais disponível para envio');
-          assertOnline(ctx,sock);
-          rememberReceipt(ctx,job.id,jid,messageId);
-          const payload=imageBuffer?{image:imageBuffer,caption}:{text:caption};
-          // Never send a fresh text message after an ambiguous media send.
-          const sent=await withTimeout(sock.sendMessage(jid,payload,{messageId}),60000,'Envio para grupo');
-          if(sent?.key?.id!==messageId)throw new Error('WhatsApp não retornou a identificação esperada');
-          const recorded=await groupProgress(ctx,job.id,jid,messageId,'submitted');
-          if(!['submitted','confirmed'].includes(recorded))throw new Error('Envio não pôde ser registrado');
-          await sleep(1000);
+        const remaining=targetIds.filter(jid=>!['submitted','confirmed'].includes(job.group_delivery?.[jid]?.state));
+        // A slow group must not indefinitely block other groups. On retry,
+        // groups which were not yet attempted have priority.
+        remaining.sort((a,b)=>Number(job.group_delivery?.[a]?.state==='sending')-Number(job.group_delivery?.[b]?.state==='sending'));
+        if(remaining.length){
+          const caption=captionFor(job);
+          const prepared=await prepareGroupContent(ctx,sock,job,caption);
+          const errors=[];
+          for(const jid of remaining){
+            assertOnline(ctx,sock);
+            if(job.ends_at&&Date.parse(job.ends_at)<=Date.now())throw new Error('Leilão encerrado; envio cancelado');
+            const previous=job.group_delivery?.[jid];
+            const messageId=previous?.message_id||groupMessageId(job.id,jid);
+            const current=await groupProgress(ctx,job.id,jid,messageId,'sending');
+            if(['submitted','confirmed'].includes(current))continue;
+            if(current!=='sending')throw new Error('Fila não está mais disponível para envio');
+            try{
+              assertOnline(ctx,sock);
+              rememberReceipt(ctx,job.id,jid,messageId);
+              rememberMessage(ctx,jid,messageId,prepared.content);
+              // The message ID is reused after ambiguous failures; never create
+              // a second message as a fallback after relay has already started.
+              const sentId=await withTimeout(sock.relayMessage(jid,prepared.content,{
+                messageId,useCachedGroupMetadata:true
+              }),35000,'Envio '+prepared.format+' para grupo');
+              if(sentId!==messageId)throw new Error('WhatsApp não retornou a identificação esperada');
+              const recorded=await groupProgress(ctx,job.id,jid,messageId,'submitted');
+              if(!['submitted','confirmed'].includes(recorded))throw new Error('Envio não pôde ser registrado');
+              await sleep(700);
+            }catch(e){
+              errors.push(String(e?.message||e));
+              console.warn('group-relay-failed',String(e?.message||e));
+              if(isConnectionError(e))throw e;
+            }
+          }
+          if(errors.length)throw new Error(errors.join('; ').slice(0,900));
         }
       }
       await rpc('whatsapp_worker_complete',{p_token:ctx.token,p_job_id:job.id,p_success:true,p_error:null});
@@ -286,7 +324,6 @@ async function processOne(ctx){
       await rpc('whatsapp_worker_complete',{p_token:ctx.token,p_job_id:job.id,p_success:false,p_error:e.message||String(e)}).catch(err=>console.warn('complete',err.message));
       await report(ctx);
       if(ctx.sock===sock&&ctx.state==='ONLINE'&&isConnectionError(e)){
-        // Close the stale socket; automatic reconnect is serialized by the close handler.
         try{sock.end(new Error('Reconectando após falha de envio'))}catch(err){console.warn('socket-end',err.message)}
       }
     }
@@ -312,7 +349,7 @@ async function connect(rawToken,automatic=false){
   if(ctx?.state==='ONLINE'||ctx?.connecting) return ctx;
   if(ctx&&automatic&&ctx.manualDisconnect)return ctx;
   if(!ctx){
-    ctx={token,state:'OFFLINE',phone:'',groups:[],lastError:'',qr:'',pairingCode:'',connecting:false,busy:false,sock:null,poll:null,persistTimer:null,persistPromise:null,persistAgain:false,manualDisconnect:false,reconnectTimer:null,retries:0,restored:false,receipts:new Map()};
+    ctx={token,state:'OFFLINE',phone:'',groups:[],lastError:'',qr:'',pairingCode:'',connecting:false,busy:false,sock:null,poll:null,persistTimer:null,persistPromise:null,persistAgain:false,manualDisconnect:false,reconnectTimer:null,retries:0,restored:false,receipts:new Map(),groupMetadataCache:new Map(),messageCache:new Map()};
     sessions.set(token,ctx);
   }
   clearTimeout(ctx.reconnectTimer);ctx.reconnectTimer=null;
@@ -331,12 +368,19 @@ async function connect(rawToken,automatic=false){
       browser:Browsers.windows('Chrome'),
       markOnlineOnConnect:false,
       syncFullHistory:false,
-      defaultQueryTimeoutMs:60000
+      defaultQueryTimeoutMs:20000,
+      cachedGroupMetadata:async jid=>{
+        const entry=ctx.groupMetadataCache.get(jid);
+        return entry&&Date.now()-entry.at<300000?entry.data:undefined;
+      },
+      getMessage:async key=>ctx.messageCache.get(key.remoteJid+'|'+key.id)?.content
     });
     if(ctx.manualDisconnect||sessions.get(token)!==ctx){sock.end(new Error('Sessão encerrada'));return ctx}
     ctx.sock=sock;
     sock.ev.on('creds.update',async()=>{if(ctx.sock!==sock||ctx.manualDisconnect)return;await saveCreds();schedulePersist(ctx)});
     sock.ev.on('message-receipt.update',updates=>receiveReceipts(ctx,updates));
+    sock.ev.on('groups.update',updates=>{for(const g of updates||[])ctx.groupMetadataCache.delete(g.id)});
+    sock.ev.on('group-participants.update',update=>ctx.groupMetadataCache.delete(update.id));
     sock.ev.on('connection.update',async u=>{
       if(ctx.sock!==sock||sessions.get(token)!==ctx)return;
       if(u.qr){
@@ -364,7 +408,7 @@ async function connect(rawToken,automatic=false){
         const restartRequired=code===DisconnectReason.restartRequired;
         const replaced=code===DisconnectReason.connectionReplaced;
         const manualDisconnect=ctx.manualDisconnect===true;
-        ctx.sock=null;ctx.connecting=false;ctx.qr='';ctx.pairingCode='';
+        ctx.sock=null;ctx.connecting=false;ctx.qr='';ctx.pairingCode='';ctx.groupMetadataCache.clear();
         ctx.state=loggedOut||manualDisconnect||replaced?'OFFLINE':'CONECTANDO';
         if(ctx.poll){clearInterval(ctx.poll);ctx.poll=null}
         if(loggedOut||manualDisconnect){
