@@ -13,7 +13,7 @@ const SUPABASE_KEY=process.env.SUPABASE_KEY||'';
 const GATEWAY_SECRET=process.env.GATEWAY_SECRET||'';
 const logger=pino({level:'silent'});
 const sessions=new Map();
-const VERSION='central-14-media-safe';
+const VERSION='central-15-safe-link';
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 
 if(!SUPABASE_KEY) console.warn('SUPABASE_KEY não configurada');
@@ -95,11 +95,13 @@ async function restoreSession(token){
 }
 
 async function persistSessionNow(ctx){
+  if(ctx.manualDisconnect||sessions.get(ctx.token)!==ctx)return;
   const files=readSessionFiles(sessionDir(ctx.token));
   await rpc('whatsapp_gateway_session_save',{p_token:ctx.token,p_files:files});
 }
 
 async function persistSession(ctx){
+  if(ctx.manualDisconnect||sessions.get(ctx.token)!==ctx)return;
   if(ctx.persistPromise){
     ctx.persistAgain=true;
     return ctx.persistPromise;
@@ -114,6 +116,7 @@ async function persistSession(ctx){
 }
 
 function schedulePersist(ctx){
+  if(ctx.manualDisconnect||sessions.get(ctx.token)!==ctx)return;
   clearTimeout(ctx.persistTimer);
   ctx.persistTimer=setTimeout(()=>persistSession(ctx).catch(e=>console.error('persist',e.message)),2500);
 }
@@ -349,7 +352,7 @@ async function connect(rawToken,automatic=false){
   if(ctx?.state==='ONLINE'||ctx?.connecting) return ctx;
   if(ctx&&automatic&&ctx.manualDisconnect)return ctx;
   if(!ctx){
-    ctx={token,state:'OFFLINE',phone:'',groups:[],lastError:'',qr:'',pairingCode:'',connecting:false,busy:false,sock:null,poll:null,persistTimer:null,persistPromise:null,persistAgain:false,manualDisconnect:false,reconnectTimer:null,retries:0,restored:false,receipts:new Map(),groupMetadataCache:new Map(),messageCache:new Map()};
+    ctx={token,state:'OFFLINE',phone:'',groups:[],lastError:'',qr:'',pairingCode:'',connecting:false,busy:false,sock:null,poll:null,persistTimer:null,persistPromise:null,persistAgain:false,manualDisconnect:false,reconnectTimer:null,retries:0,restored:false,receipts:new Map(),groupMetadataCache:new Map(),messageCache:new Map(),credsPromise:Promise.resolve(),pairingPromise:null,pairingPhone:null};
     sessions.set(token,ctx);
   }
   clearTimeout(ctx.reconnectTimer);ctx.reconnectTimer=null;
@@ -377,11 +380,21 @@ async function connect(rawToken,automatic=false){
     });
     if(ctx.manualDisconnect||sessions.get(token)!==ctx){sock.end(new Error('Sessão encerrada'));return ctx}
     ctx.sock=sock;
-    sock.ev.on('creds.update',async()=>{if(ctx.sock!==sock||ctx.manualDisconnect)return;await saveCreds();schedulePersist(ctx)});
+    sock.ev.on('creds.update',()=>{
+      if(ctx.sock!==sock||ctx.manualDisconnect)return;
+      ctx.credsPromise=ctx.credsPromise.catch(()=>{}).then(async()=>{
+        if(ctx.sock!==sock||ctx.manualDisconnect||sessions.get(token)!==ctx)return;
+        await saveCreds();
+        schedulePersist(ctx);
+      }).catch(e=>{
+        console.warn('credentials-save',String(e?.message||e));
+      });
+    });
     sock.ev.on('message-receipt.update',updates=>receiveReceipts(ctx,updates));
     sock.ev.on('groups.update',updates=>{for(const g of updates||[])ctx.groupMetadataCache.delete(g.id)});
     sock.ev.on('group-participants.update',update=>ctx.groupMetadataCache.delete(update.id));
-    sock.ev.on('connection.update',async u=>{
+    sock.ev.on('connection.update',u=>{
+      void (async()=>{
       if(ctx.sock!==sock||sessions.get(token)!==ctx)return;
       if(u.qr){
         const qr=await QRCode.toDataURL(u.qr,{margin:1,width:320});
@@ -411,11 +424,19 @@ async function connect(rawToken,automatic=false){
         ctx.sock=null;ctx.connecting=false;ctx.qr='';ctx.pairingCode='';ctx.groupMetadataCache.clear();
         ctx.state=loggedOut||manualDisconnect||replaced?'OFFLINE':'CONECTANDO';
         if(ctx.poll){clearInterval(ctx.poll);ctx.poll=null}
-        if(loggedOut||manualDisconnect){
+        if(manualDisconnect){
+          // The disconnect endpoint owns cleanup. Avoid racing local file deletion
+          // against an in-flight credential write or calling deactivation twice.
+          return;
+        }
+        if(loggedOut){
           clearTimeout(ctx.persistTimer);ctx.persistTimer=null;
+          ctx.manualDisconnect=true;
+          await withTimeout(ctx.credsPromise.catch(()=>{}),2000,'Finalizar credenciais').catch(()=>{});
+          if(ctx.persistPromise)await withTimeout(ctx.persistPromise,2000,'Finalizar sessão').catch(()=>{});
           fs.rmSync(sessionDir(token),{recursive:true,force:true});
           ctx.restored=false;
-          ctx.phone='';ctx.groups=[];ctx.lastError=manualDisconnect?'':'Sessão encerrada pelo WhatsApp.';
+          ctx.phone='';ctx.groups=[];ctx.lastError='Sessão encerrada pelo WhatsApp.';
           await rpc('whatsapp_gateway_session_deactivate',{p_token:token}).catch(()=>{});
         }else{
           ctx.lastError=replaced?'Sessão substituída por outra conexão.':restartRequired?'':'Reconectando após queda do WhatsApp ('+(code||'sem código')+').';
@@ -427,6 +448,14 @@ async function connect(rawToken,automatic=false){
           scheduleReconnect(ctx,delay);
         }
       }
+      })().catch(e=>{
+        console.warn('connection-event',String(e?.message||e));
+        if(ctx.manualDisconnect||sessions.get(token)!==ctx)return;
+        ctx.lastError='Falha ao atualizar conexão';
+        report(ctx).catch(()=>{});
+        if(ctx.sock===sock){try{sock.end(new Error('Falha ao atualizar conexão'))}catch{}}
+        else scheduleReconnect(ctx,3000);
+      });
     });
     return ctx;
   }catch(e){
@@ -439,6 +468,7 @@ async function waitPairingReady(ctx,timeoutMs=12000){
   const started=Date.now();
   while(Date.now()-started<timeoutMs){
     if(ctx.qr)return;
+    if(ctx.state==='ONLINE')throw new Error('O WhatsApp já está conectado. Atualize a página.');
     if(ctx.state==='OFFLINE'||ctx.state==='ERRO'){
       throw new Error(ctx.lastError||'A conexão foi encerrada antes de gerar o código.');
     }
@@ -448,51 +478,57 @@ async function waitPairingReady(ctx,timeoutMs=12000){
 }
 
 async function pairing(token,phone){
-  const ctx=await connect(token);
   let n=digits(phone);
-  if(!n) throw new Error('Informe o número com DDD');
-  if(n.length===10||n.length===11) n='55'+n;
-  if(n.length<12||n.length>15) throw new Error('Número inválido. Informe DDD + número.');
-  if(!ctx.sock) throw new Error('Conector indisponível');
-  await waitPairingReady(ctx);
-  ctx.pairingCode=await ctx.sock.requestPairingCode(n);
-  ctx.state='AGUARDANDO_CODIGO';
-  ctx.lastError='';
-  await report(ctx);
-  return ctx.pairingCode;
+  if(!n)throw new Error('Informe o número com DDD');
+  if(n.length===10||n.length===11)n='55'+n;
+  if(n.length<12||n.length>15)throw new Error('Número inválido. Informe DDD + número.');
+  const ctx=await connect(token);
+  if(ctx.state==='ONLINE')throw new Error('O WhatsApp já está conectado. Atualize a página.');
+  if(ctx.pairingPromise){
+    if(ctx.pairingPhone!==n)throw new Error('Já existe outro vínculo em preparação. Aguarde.');
+    return ctx.pairingPromise;
+  }
+  ctx.pairingPhone=n;
+  ctx.pairingPromise=(async()=>{
+    await waitPairingReady(ctx);
+    const sock=ctx.sock;
+    if(!sock||ctx.manualDisconnect)throw new Error('Conector indisponível');
+    const code=await withTimeout(sock.requestPairingCode(n),15000,'Gerar código');
+    if(ctx.sock!==sock||ctx.manualDisconnect)throw new Error('Conexão reiniciada. Gere o código novamente.');
+    ctx.pairingCode=code;
+    ctx.state='AGUARDANDO_CODIGO';
+    ctx.lastError='';
+    await report(ctx);
+    return code;
+  })().finally(()=>{ctx.pairingPromise=null;ctx.pairingPhone=null});
+  return ctx.pairingPromise;
 }
 
 async function disconnect(rawToken){
   const token=await validateToken(rawToken);
   const ctx=sessions.get(token);
-
   if(ctx){
     ctx.manualDisconnect=true;
     clearTimeout(ctx.reconnectTimer);ctx.reconnectTimer=null;
     ctx.state='OFFLINE';
     ctx.connecting=false;
-    ctx.qr='';
-    ctx.pairingCode='';
-    ctx.phone='';
-    ctx.groups=[];
-    ctx.lastError='';
+    ctx.qr='';ctx.pairingCode='';ctx.phone='';ctx.groups=[];ctx.lastError='';
     if(ctx.poll){clearInterval(ctx.poll);ctx.poll=null}
     if(ctx.persistTimer){clearTimeout(ctx.persistTimer);ctx.persistTimer=null}
+    const sock=ctx.sock;
+    if(sock){
+      try{await withTimeout(sock.logout(),5000,'Desconectar WhatsApp')}
+      catch(e){console.warn('logout',String(e?.message||e))}
+      try{sock.end(new Error('Desconectado pelo usuário'))}catch{}
+    }
+    // Allow credential writes already in flight to settle before removing files.
+    await withTimeout(ctx.credsPromise.catch(()=>{}),2000,'Finalizar credenciais').catch(()=>{});
+    if(ctx.persistPromise)await withTimeout(ctx.persistPromise,2000,'Finalizar sessão').catch(()=>{});
+    if(sessions.get(token)===ctx)sessions.delete(token);
   }
-
-  if(ctx?.sock){
-    await withTimeout(ctx.sock.logout(),5000,'Desconectar WhatsApp').catch(()=>{});
-  }
-
-  fs.rmSync(sessionDir(token),{recursive:true,force:true});
-  sessions.delete(token);
-
-  await withTimeout(
-    rpc('whatsapp_gateway_session_deactivate',{p_token:token}),
-    8000,
-    'Limpar sessão do WhatsApp'
-  ).catch(()=>{});
-
+  try{fs.rmSync(sessionDir(token),{recursive:true,force:true})}
+  catch(e){console.warn('session-cleanup',String(e?.message||e))}
+  await withTimeout(rpc('whatsapp_gateway_session_deactivate',{p_token:token}),8000,'Limpar sessão do WhatsApp').catch(()=>{});
   return true;
 }
 

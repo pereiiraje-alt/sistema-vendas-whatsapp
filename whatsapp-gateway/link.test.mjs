@@ -1,0 +1,15 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import vm from 'node:vm';
+const src=fs.readFileSync(new URL('./index.js',import.meta.url),'utf8');
+const fn=src.slice(src.indexOf('async function pairing('),src.indexOf('function publicState'));
+const state={codes:0,closed:0,deactivated:0,removed:0};
+let ctx={token:'test',state:'AGUARDANDO_QR',qr:'qr',credsPromise:Promise.resolve(),manualDisconnect:false,sock:{async requestPairingCode(){state.codes++;await new Promise(r=>setImmediate(r));return 'code'},async logout(){throw Error('socket closed')},end(){state.closed++}}};
+const sessions=new Map([['test',ctx]]);
+const sandbox={console,Promise,Map,Date,clearTimeout,clearInterval,validateToken:async x=>x,connect:async()=>ctx,waitPairingReady:async()=>{},digits:v=>String(v).replace(/\D/g,''),withTimeout:p=>p,sessions,fs:{rmSync(){state.removed++}},sessionDir:()=>'/test',report:async()=>{},rpc:async name=>{if(name==='whatsapp_gateway_session_deactivate')state.deactivated++;return true}};
+vm.createContext(sandbox);vm.runInContext(fn,sandbox);
+const p1=sandbox.pairing('test','41912345678'),p2=sandbox.pairing('test','41912345678');
+assert.deepEqual(await Promise.all([p1,p2]),['code','code']);assert.equal(state.codes,1);
+await sandbox.disconnect('test');assert.equal(state.closed,1);assert.equal(state.deactivated,1);assert.equal(state.removed,1);assert.equal(sessions.size,0);assert.equal(ctx.manualDisconnect,true);
+ctx={state:'ONLINE'};await assert.rejects(sandbox.pairing('test','41912345678'),/já está conectado/);
+console.log('PASS: single pairing, logout failure safe cleanup, existing connection not relinked');
