@@ -170,6 +170,7 @@
         const {data,error}=await timeout(db.from('auctions').update(update).eq('id',auctionBeforeSave.id).select().single(),7000,'ativar venda');
         if(error)throw error;
         currentAuction=data;if(quickSave)quickAuctionId=null;
+        if(typeof window.jpEnableManualLotShare==='function')window.jpEnableManualLotShare(currentAuction.id);
         const auctionsButton=document.querySelector('#nav button[data-page="leiloes"]');
         document.querySelectorAll('#nav button').forEach(x=>x.classList.remove('active'));
         if(auctionsButton)auctionsButton.classList.add('active');

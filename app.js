@@ -128,7 +128,7 @@ async function dashboard(){
 }
 
 async function leiloes(){await loadLots();app.innerHTML=`<div class="auction-head"><div><span class="live">● ONLINE</span><h2>${esc(currentAuction?.title||'Suas vendas por lances')}</h2><p>Seus produtos aparecem aqui com oferta e tempo atualizados.</p></div></div><div class="catalog">${lots.map(l=>lotCard(l)).join('')||'<div class="panel"><p class="muted">Nenhum produto publicado ainda.</p></div>'}</div>`;tick()}
-function lotCard(l){return `<article class="product">${img(l)}<div><small>PRODUTO #${l.number}</small><h3>${esc(l.name)}</h3><p>Avaliação: ${money(l.valuation)}</p><span class="price">${money(l.current)}</span><div class="timer" data-end="${l.ends||''}">${l.ends?remaining(l.ends):'--:--:--'}</div><button class="primary full" onclick="openLot('${l.id}')">Ver produto e ofertar</button><button class="whatsapp full" onclick="sendLotToConfiguredWhatsapp('${l.id}')">WhatsApp</button></div></article>`}
+function lotCard(l){return `<article class="product">${img(l)}<div><small>PRODUTO #${l.number}</small><h3>${esc(l.name)}</h3><p>Avaliação: ${money(l.valuation)}</p><span class="price">${money(l.current)}</span><div class="timer" data-end="${l.ends||''}">${l.ends?remaining(l.ends):'--:--:--'}</div><button class="primary full" onclick="openLot('${l.id}')">Ver produto e ofertar</button>${manualOfferAvailable(l)?`<button type="button" class="whatsapp full jp-manual-share-trigger" onclick="openManualLotShare('${l.id}')">Enviar manualmente</button>`:''}<button class="ghost full" onclick="sendLotToConfiguredWhatsapp('${l.id}')">WhatsApp automático</button></div></article>`}
 async function loadBids(l){let{data,error}=await timeout(db.from('bids').select('id,amount,created_at,participant_id').eq('lot_id',l.id).order('created_at',{ascending:false}).limit(30),7000,'carregar lances');if(error)return[];let ids=[...new Set((data||[]).map(x=>x.participant_id))],names={};if(ids.length){let{data:p}=await timeout(db.from('participants').select('id,full_name').in('id',ids),7000,'carregar participantes');(p||[]).forEach(x=>names[x.id]=x.full_name)}return(data||[]).map(b=>({user:names[b.participant_id]||'Participante',value:+b.amount,time:new Date(b.created_at).getTime(),participantId:b.participant_id}))}
 async function openLot(id){try{
   let l=await loadPublicLot(id);l.bids=await loadBids(l);
@@ -290,6 +290,121 @@ function offerShareUrl(id){
   const token=String(id||'').replace(/-/g,'');
   return new URL('/o/'+encodeURIComponent(token),location.origin).toString();
 }
+function manualOfferAvailable(l){
+  return !!l&&['live','scheduled'].includes(l.status)&&(!l.ends||Date.parse(l.ends)>Date.now());
+}
+function manualOfferText(l){
+  const scheduled=l.status==='scheduled'&&l.starts&&Date.parse(l.starts)>Date.now();
+  const link=new URL('/o/'+encodeURIComponent(String(l.id).replace(/-/g,'')),'https://www.jpleiloes.com.br').toString();
+  const lines=[`🚨 *LEILÃO ${scheduled?'AGENDADO':'AO VIVO'} – JP LEILÕES* 🚨`,'',`📦 *${l.name}*`,`Produto #${l.number||'-'}`,'',`💰 Avaliação: ${money(l.valuation)}`,`🔥 Lance inicial: ${money(l.start)}`];
+  if(Number(l.current)>Number(l.start))lines.push(`💵 Lance atual: ${money(l.current)}`);
+  lines.push(`📈 Incremento mínimo: ${money(l.step)}`);
+  if(scheduled)lines.push(`🗓 Início: ${endTime(l.starts)}`);
+  if(l.ends)lines.push(`⏰ Encerramento: ${endTime(l.ends)} (horário de Brasília)`);
+  lines.push('','🏆 Participe e faça seu lance!','','👇 Acesse o leilão:',link);
+  return lines.join('\n');
+}
+function manualPhotoName(l,type){
+  const ext=type==='image/png'?'png':type==='image/webp'?'webp':'jpg';
+  return `jp-leiloes-produto-${l.number||'foto'}.${ext}`;
+}
+async function prepareManualPhoto(l){
+  if(!l.image)return null;
+  const proxy=new URL('/share-image/'+encodeURIComponent(l.id)+'.jpg',location.origin).toString();
+  for(const url of [proxy,l.image]){
+    try{
+      const response=await fetch(url,{cache:'no-store',signal:AbortSignal.timeout(12000)});
+      if(!response.ok)continue;
+      const blob=await response.blob();
+      if(!['image/jpeg','image/png','image/webp'].includes(blob.type)||!blob.size)continue;
+      return new File([blob],manualPhotoName(l,blob.type),{type:blob.type});
+    }catch(e){console.warn('Foto para divulgação manual:',e?.message||e)}
+  }
+  return null;
+}
+async function manualPhotoPng(file){
+  if(file.type==='image/png')return file;
+  if(typeof createImageBitmap!=='function')return null;
+  const bmp=await createImageBitmap(file);
+  try{
+    const scale=Math.min(1,2048/Math.max(bmp.width,bmp.height));
+    const canvas=document.createElement('canvas');
+    canvas.width=Math.max(1,Math.round(bmp.width*scale));canvas.height=Math.max(1,Math.round(bmp.height*scale));
+    canvas.getContext('2d').drawImage(bmp,0,0,canvas.width,canvas.height);
+    return await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));
+  }finally{bmp.close()}
+}
+let manualShareRequest=0;
+async function openManualLotShare(id){
+  if(!currentCompany?.id)return alert('Entre na sua empresa para divulgar o produto.');
+  const request=++manualShareRequest;
+  let dialog=document.getElementById('manualLotShareModal');
+  if(!dialog){dialog=document.createElement('dialog');dialog.id='manualLotShareModal';dialog.setAttribute('aria-labelledby','manualShareTitle');document.body.appendChild(dialog)}
+  const base=(body)=>`<div class="jp-manual-share-head"><h2 id="manualShareTitle">Divulgar no WhatsApp</h2><button type="button" class="ghost" data-manual-close aria-label="Fechar">×</button></div>${body}`;
+  const render=(body)=>{dialog.innerHTML=base(body);dialog.querySelector('[data-manual-close]').onclick=()=>dialog.close()};
+  render('<p role="status">Carregando anúncio...</p>');
+  if(!dialog.open)dialog.showModal();
+  const active=()=>request===manualShareRequest&&dialog.open;
+  try{
+    const {data,error}=await timeout(db.from('lots').select('*').eq('id',id).eq('company_id',currentCompany.id).maybeSingle(),7000,'carregar anúncio');
+    if(!active())return;
+    if(error)throw error;
+    if(!data)throw new Error('Produto não encontrado.');
+    const l=normalize(data);
+    try{if(new URL(l.image).protocol!=='https:')l.image=''}catch{l.image=''}
+    if(!manualOfferAvailable(l))throw new Error('A oferta não está ativa. Publique ou reabra o leilão antes de divulgar.');
+    const image=l.image?`<div class="jp-manual-share-photo"><img src="${esc(l.image)}" alt="Foto de ${esc(l.name)}"><span>${esc(l.name)}</span></div>`:'<p class="muted">Produto sem foto cadastrada.</p>';
+    render(`${image}<label for="manualShareMessage">Mensagem do anúncio</label><textarea id="manualShareMessage" rows="9" spellcheck="false"></textarea><div class="jp-manual-share-actions"><button class="whatsapp" type="button" data-manual-native hidden>Compartilhar foto + texto</button><a class="whatsapp" data-manual-open target="_blank" rel="noopener noreferrer">Abrir WhatsApp</a><button type="button" class="ghost" data-manual-copy>Copiar anúncio</button>${l.image?'<button type="button" class="ghost" data-manual-download disabled>Preparando foto...</button><button type="button" class="ghost" data-manual-copy-photo hidden>Copiar foto</button>':''}</div><p class="jp-manual-share-help">Escolha o grupo no WhatsApp e confira a mensagem antes de enviar. Se abrir somente o texto, anexe a foto baixada ou copiada.</p><p class="jp-manual-share-feedback" data-manual-feedback role="status" aria-live="polite"></p>`);
+    const area=dialog.querySelector('#manualShareMessage');
+    const status=dialog.querySelector('[data-manual-feedback]');
+    const link=dialog.querySelector('[data-manual-open]');
+    const native=dialog.querySelector('[data-manual-native]');
+    const download=dialog.querySelector('[data-manual-download]');
+    const copyPhoto=dialog.querySelector('[data-manual-copy-photo]');
+    const feedback=msg=>{if(active())status.textContent=msg};
+    area.value=manualOfferText(l);
+    const updateLink=()=>{link.href='https://wa.me/?text='+encodeURIComponent(area.value)};
+    updateLink();area.addEventListener('input',updateLink);
+    dialog.querySelector('[data-manual-copy]').onclick=async()=>{
+      try{await navigator.clipboard.writeText(area.value);feedback('Anúncio copiado. Cole no grupo do WhatsApp.');}
+      catch(_){area.focus();area.select();try{if(document.execCommand('copy'))return feedback('Anúncio copiado. Cole no grupo do WhatsApp.')}catch{}feedback('Texto selecionado. Use a opção copiar do aparelho.');}
+    };
+    if(!l.image)return;
+    const file=await prepareManualPhoto(l);
+    if(!active())return;
+    download.disabled=false;
+    if(!file){
+      download.textContent='Abrir foto original';
+      download.onclick=()=>window.open(l.image,'_blank','noopener,noreferrer');
+      feedback('Não foi possível preparar a foto. Abra a imagem original e salve no aparelho.');
+      return;
+    }
+    download.textContent='Baixar foto';
+    download.onclick=()=>{
+      const url=URL.createObjectURL(file);const a=document.createElement('a');a.href=url;a.download=file.name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);
+      feedback('Foto preparada para download. Anexe-a na conversa do WhatsApp.');
+    };
+    let nativeAvailable=false;
+    try{nativeAvailable=!!navigator.share&&!!navigator.canShare?.({files:[file],text:area.value})}catch{}
+    if(nativeAvailable){
+      native.hidden=false;
+      native.onclick=async()=>{
+        try{await navigator.share({files:[file],text:area.value});feedback('Confira se o WhatsApp manteve o texto junto com a foto.');}
+        catch(e){if(e?.name!=='AbortError')feedback('Compartilhamento com foto indisponível. Copie o anúncio e baixe a foto.');}
+      };
+    }
+    if(navigator.clipboard?.write&&typeof ClipboardItem==='function'){
+      const png=await manualPhotoPng(file).catch(()=>null);
+      if(!active()||!png)return;
+      copyPhoto.hidden=false;
+      copyPhoto.onclick=async()=>{
+        try{await navigator.clipboard.write([new ClipboardItem({'image/png':png})]);feedback('Foto copiada. Cole na conversa do WhatsApp e acrescente o anúncio.');}
+        catch(e){feedback('Não foi possível copiar a foto. Use Baixar foto.');}
+      };
+    }
+  }catch(e){if(active()){render(`<p role="alert">${esc(e?.message||e)}</p><button type="button" class="ghost" data-manual-retry>Tentar novamente</button>`);dialog.querySelector('[data-manual-retry]').onclick=()=>openManualLotShare(id)}}
+}
+window.openManualLotShare=openManualLotShare;
 async function shareWhats(id){
   const l=lots.find(x=>x.id===id)||await loadPublicLot(id);
   const shareUrl=offerShareUrl(l.id);
@@ -534,7 +649,7 @@ async function openNewLotModal(){
 }
 window.openNewLotModal=openNewLotModal;
 async function lotes(){await loadLots();app.innerHTML=`<div class="toolbar"><input class="search" id="search" placeholder="Buscar produto..."><button class="primary" id="new" ${currentCompany?'':'disabled'}>+ Novo produto</button></div><div id="ltable"></div>`;document.querySelector('#new').onclick=openNewLotModal;document.querySelector('#search').oninput=e=>renderLots(e.target.value);renderLots()}
-function renderLots(q=''){let a=lots.filter(x=>x.name.toLowerCase().includes(q.toLowerCase()));document.querySelector('#ltable').innerHTML=`<table><thead><tr><th>FOTO</th><th>PRODUTO</th><th>AVALIAÇÃO</th><th>OFERTA ATUAL</th><th>STATUS</th><th>COMPARTILHAR</th></tr></thead><tbody>${a.map(l=>`<tr><td>${l.image?`<img class="thumb" src="${esc(l.image)}">`:'🔨'}</td><td><strong>#${l.number} · ${esc(l.name)}</strong></td><td>${money(l.valuation)}</td><td>${money(l.current)}</td><td><span class="badge">${esc(l.status)}</span></td><td><button class="whatsapp mini" onclick="sendLotToConfiguredWhatsapp('${l.id}')">WhatsApp</button></td></tr>`).join('')}</tbody></table>`}
+function renderLots(q=''){let a=lots.filter(x=>x.name.toLowerCase().includes(q.toLowerCase()));document.querySelector('#ltable').innerHTML=`<table><thead><tr><th>FOTO</th><th>PRODUTO</th><th>AVALIAÇÃO</th><th>OFERTA ATUAL</th><th>STATUS</th><th>COMPARTILHAR</th></tr></thead><tbody>${a.map(l=>`<tr><td>${l.image?`<img class="thumb" src="${esc(l.image)}">`:'🔨'}</td><td><strong>#${l.number} · ${esc(l.name)}</strong></td><td>${money(l.valuation)}</td><td>${money(l.current)}</td><td><span class="badge">${esc(l.status)}</span></td><td>${manualOfferAvailable(l)?`<button type="button" class="whatsapp mini" onclick="openManualLotShare('${l.id}')">Enviar manualmente</button>`:''}<button class="ghost mini" onclick="sendLotToConfiguredWhatsapp('${l.id}')">WhatsApp automático</button></td></tr>`).join('')}</tbody></table>`}
 async function deleteBid(id){
   if(!currentCompany)return;
   if(!confirm('Excluir este lance? O valor atual do produto será recalculado automaticamente.'))return;
@@ -866,18 +981,33 @@ document.addEventListener('click',e=>{
 });
 document.addEventListener('keydown',e=>{if(e.key==='Escape')closeMobileMenu()});
 window.addEventListener('resize',()=>{if(!isMobileMenu())closeMobileMenu()});
-function showLotSuccess(){
+function showLotSuccess(lotId){
   const success=document.getElementById('lotSuccessModal');
   if(!success)return;
   const another=document.getElementById('successCreateAnother');
   const view=document.getElementById('successViewSale');
   const dash=document.getElementById('successDashboard');
+  const manual=document.getElementById('successManualShare');
+  success.dataset.lotId=lotId||'';
+  success.dataset.auctionId=currentAuction?.id||'';
+  if(manual){
+    const published=!!lotId&&['live','scheduled'].includes(currentAuction?.status);
+    manual.disabled=!published;
+    manual.textContent=published?'Enviar manualmente no WhatsApp':'Aguardando publicação...';
+    manual.onclick=()=>{const id=success.dataset.lotId;if(id){success.close();void openManualLotShare(id)}};
+  }
   if(another)another.onclick=async()=>{success.close();await openNewLotModal()};
   if(view)view.onclick=async()=>{success.close();await leiloes()};
   if(dash)dash.onclick=async()=>{success.close();await dashboard()};
   if(!success.open)success.showModal();
 }
 window.showLotSuccess=showLotSuccess;
+window.jpEnableManualLotShare=function(auctionId){
+  const success=document.getElementById('lotSuccessModal');
+  const manual=document.getElementById('successManualShare');
+  if(!manual||success?.dataset.auctionId!==auctionId||!success.dataset.lotId)return;
+  manual.disabled=false;manual.textContent='Enviar manualmente no WhatsApp';
+};
 
 document.querySelector('#saveLot').onclick=async e=>{e.preventDefault();const invalid=[...lotForm.querySelectorAll('input:invalid')][0];if(invalid){invalid.scrollIntoView({behavior:'smooth',block:'center'});invalid.focus({preventScroll:true});invalid.reportValidity();alert('Confira o campo: '+(invalid.closest('label')?.childNodes[0]?.textContent?.trim()||'obrigatório')+'.');return;}if(!currentCompany||!currentAuction)return alert('É necessário estar vinculado a uma empresa e ter um venda ativo.');try{
   const files=[...(limage.files||[])];
@@ -936,7 +1066,7 @@ document.querySelector('#saveLot').onclick=async e=>{e.preventDefault();const in
       alert('Produto criado, mas a integração do WhatsApp ainda não estava pronta para enviar.');
     }
   }
-  modal.close();lotForm.reset();await loadLots();showLotSuccess()
+  modal.close();lotForm.reset();await loadLots();showLotSuccess(created.id)
 }catch(e){alert('Erro ao salvar lote: '+e.message)}};
 document.querySelector('#registerForm').onsubmit=async e=>{e.preventDefault();let id=pendingBid;if(!id)return;try{let l=await loadPublicLot(id);let email=remail.value.trim().toLowerCase(),password=rpassword.value;let{data,error}=await timeout(db.auth.signUp({email,password,options:{data:{full_name:rname.value.trim()}}}),7000,'criar cadastro');if(error)throw error;if(!data.user)throw new Error('Não foi possível criar o usuário.');let{data:p,error:pe}=await timeout(db.from('participants').insert({company_id:l.companyId,auth_user_id:data.user.id,full_name:rname.value.trim(),cpf:rcpf.value.trim(),phone:rphone.value.trim(),email,status:'approved'}).select().single(),7000,'salvar participante');if(pe)throw pe;participant={id:p.id,name:p.full_name,cpf:p.cpf,phone:p.phone,email:p.email,companyId:p.company_id};registerModal.close();pendingBid=null;await bid(id)}catch(e){alert('Cadastro: '+e.message)}};
 (async()=>{try{app.innerHTML='<div class="panel"><p>Conectando ao banco...</p></div>';await loadMyContext();let requestedLot=new URLSearchParams(location.search).get('lote');if(requestedLot){title.textContent='Oferta do produto';subtitle.textContent='Acompanhe e faça sua oferta';await openLot(requestedLot)}else await dashboard();window.lanceCertoBootDone=true;if(statusEl){statusEl.textContent='● Banco online';statusEl.style.color=''}}catch(e){console.error(e);bootError(e.message)}})();

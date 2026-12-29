@@ -2,7 +2,7 @@ const SUPABASE_URL='https://dsgnyfnddyxilakjwavu.supabase.co';
 const PUBLIC_KEY='sb_publishable_4-pk8-WndWKwy_8plTVTAA_KXUNf-Lr';
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const money=n=>(Number(n)||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
-const dateLabel=value=>value?new Date(value).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):'';
+const dateLabel=value=>value?new Date(value).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false}):'';
 
 async function loadLot(id){
   const key=process.env.SUPABASE_SERVICE_ROLE_KEY||PUBLIC_KEY;
@@ -75,5 +75,5 @@ module.exports=async(req,res)=>{
   const safeImage=esc(proxiedImage);
   res.setHeader('Content-Type','text/html; charset=utf-8');
   res.setHeader('Cache-Control','public, max-age=60, s-maxage=120');
-  res.end(`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title><meta name="description" content="${desc}"><meta property="og:type" content="website"><meta property="og:site_name" content="JP Leilões"><meta property="og:title" content="${title}"><meta property="og:description" content="${desc}"><meta property="og:image" content="${safeImage}"><meta property="og:image:secure_url" content="${safeImage}"><meta property="og:image:type" content="image/jpeg"><meta property="og:image:alt" content="Foto do produto ${title}"><meta property="og:url" content="${esc(canonical)}"><link rel="image_src" href="${safeImage}"><meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="${title}"><meta name="twitter:description" content="${desc}"><meta name="twitter:image" content="${safeImage}"></head><body><p><a href="${esc(target)}">Abrir produto na JP Leilões</a></p></body></html>`);
+  res.end(`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title><meta name="description" content="${desc}"><meta property="og:type" content="website"><meta property="og:site_name" content="JP Leilões"><meta property="og:title" content="${title}"><meta property="og:description" content="${desc}"><meta property="og:image" content="${safeImage}"><meta property="og:image:secure_url" content="${safeImage}"><meta property="og:image:alt" content="Foto do produto ${title}"><meta property="og:url" content="${esc(canonical)}"><link rel="image_src" href="${safeImage}"><meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="${title}"><meta name="twitter:description" content="${desc}"><meta name="twitter:image" content="${safeImage}"></head><body><p><a href="${esc(target)}">Abrir produto na JP Leilões</a></p></body></html>`);
 };
