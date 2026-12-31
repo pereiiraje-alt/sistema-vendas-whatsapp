@@ -46,7 +46,7 @@
 
   if(new URLSearchParams(location.search).has('lote')&&!document.querySelector('script[data-bid-history-live]')){
     const script=document.createElement('script');
-    script.src='/bid-history-live.js?v=20260930-1';
+    script.src='/bid-history-live.js?v=20261230-public-1';
     script.dataset.bidHistoryLive='1';
     document.body.appendChild(script);
   }

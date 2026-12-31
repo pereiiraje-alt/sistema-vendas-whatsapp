@@ -1,52 +1,66 @@
 <!doctype html>
 <html lang="pt-BR">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="description" content="Ofertas ao vivo de empresas na plataforma JP Ofertas">
-  <meta name="theme-color" content="#0b2a20">
-  <title>Ofertas da Plataforma | JP Ofertas</title>
-  <link rel="icon" href="/app-icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="styles.css">
-  <link rel="stylesheet" href="brand.css?v=20260929-1">
-  <style>
-    body{background:#f5f8f6;margin:0;color:#10211b}.market-header{position:sticky;top:0;z-index:10;background:#0b2a20;color:#fff;padding:14px 20px;display:flex;align-items:center;justify-content:space-between;gap:14px}.market-header strong{font-size:20px}.market-header a{color:#fff;text-decoration:none;border:1px solid rgba(255,255,255,.35);padding:9px 13px;border-radius:10px}.market{max-width:1250px;margin:0 auto;padding:36px 20px 70px}.hero{text-align:center;margin-bottom:28px}.hero h1{margin:8px 0;font-size:34px}.hero p{margin:0;color:#67766f}.live-pill{display:inline-flex;align-items:center;gap:6px;background:#e7f8ee;color:#118044;border-radius:999px;padding:7px 11px;font-size:12px;font-weight:800}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(270px,1fr));gap:18px}.card{background:#fff;border:1px solid #dfe8e3;border-radius:18px;overflow:hidden;box-shadow:0 8px 28px rgba(11,42,32,.07)}.cover{height:185px;background:#0b2a20;display:flex;align-items:center;justify-content:center;font-size:44px;color:#fff;overflow:hidden}.cover img{width:100%;height:100%;object-fit:cover}.body{padding:18px}.company{font-size:13px;color:#138548;font-weight:900;text-transform:uppercase;letter-spacing:.04em}.body h2{font-size:21px;margin:7px 0 11px}.meta{display:flex;justify-content:space-between;gap:10px;align-items:center;color:#68766f;font-size:13px}.valuation{margin:14px 0 0;color:#53615b;font-size:14px}.valuation b{color:#10211b}.price{font-size:19px;font-weight:900;margin:10px 0 16px}.join{display:block;text-align:center;text-decoration:none;background:#18bd63;color:#fff;font-weight:800;padding:13px 14px;border-radius:11px}.empty{grid-column:1/-1;background:#fff;border:1px solid #dfe8e3;border-radius:16px;padding:30px;text-align:center;color:#67766f}@media(max-width:650px){.market{padding:28px 14px 55px}.hero h1{font-size:28px}.market-header{padding:12px 14px}}
-  </style>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="Confira todos os leilões ao vivo na plataforma JP Leilões.">
+<meta name="theme-color" content="#103e2d">
+<title>Leilões ao vivo | JP Leilões</title>
+<link rel="icon" type="image/svg+xml" href="/jp-leiloes-icon.svg">
+<style>
+*{box-sizing:border-box}body{margin:0;background:#eff5f1;color:#102a20;font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}a{color:inherit}.catalog-shell{max-width:1180px;margin:0 auto;padding:0 28px 44px}.catalog-header{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:17px 0;border-bottom:1px solid #dce8e0}.catalog-header img{width:160px;height:54px;object-fit:contain;object-position:left}.catalog-header a:last-child{color:#0c7445;text-decoration:none;font-size:13px;font-weight:800;padding:10px 14px;border:1px solid #bfd8c7;border-radius:10px;background:#fff}.catalog-intro{display:flex;justify-content:space-between;align-items:end;gap:14px;margin:30px 0 18px}.catalog-intro h1{font-size:clamp(25px,5vw,39px);letter-spacing:-.055em;margin:0 0 7px;line-height:1.08}.catalog-intro p{color:#60766a;font-size:14px;margin:0}.catalog-live{font-weight:800;font-size:12px;color:#087b49;background:#dff3e5;padding:8px 10px;border-radius:7px;white-space:nowrap}.catalog-search{display:block;box-sizing:border-box;width:100%;max-width:520px;padding:12px 14px;border:1px solid #c8dcce;background:#fff;border-radius:10px;font:inherit;color:#173529;margin-bottom:18px}.catalog-search:focus{outline:2px solid #3caa72;outline-offset:1px}.catalog-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:15px}.catalog-card{display:flex;flex-direction:column;min-width:0;color:#102a20;text-decoration:none;background:#fff;border:1px solid #dce8e0;border-radius:15px;overflow:hidden;box-shadow:0 4px 20px #163b2810}.catalog-card:hover{border-color:#91c8a3}.catalog-photo{position:relative;display:grid;place-items:center;background:#f6faf7;height:190px;overflow:hidden}.catalog-photo img{width:100%;height:100%;object-fit:contain;padding:8px}.catalog-photo>span:not(.catalog-tag){font-size:36px;color:#1b7749}.catalog-tag{position:absolute;left:10px;top:10px;background:#e0f4e5;color:#087b49;font-size:11px;font-weight:800;padding:6px 8px;border-radius:6px}.catalog-content{padding:15px;display:flex;flex-direction:column;flex:1;gap:7px}.catalog-content small{color:#668071;font-size:12px;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}.catalog-content h2{font-size:17px;margin:0;line-height:1.25;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;min-height:42px;letter-spacing:-.02em}.catalog-content .catalog-value{font-size:25px;color:#087b49;letter-spacing:-.045em;font-weight:900;margin:4px 0 1px}.catalog-meta{display:flex;align-items:center;justify-content:space-between;gap:8px;color:#637b6c;font-size:12px;flex-wrap:wrap}.catalog-meta b{color:#1c4b32;font-variant-numeric:tabular-nums}.catalog-join{display:flex;justify-content:space-between;align-items:center;padding:10px 13px;margin-top:6px;background:#0d7445;color:#fff;font-size:13px;font-weight:800;border-radius:9px}.catalog-empty{grid-column:1/-1;min-height:120px;background:#fff;border:1px solid #dce8e0;border-radius:13px;padding:24px;text-align:center;color:#60766a}.catalog-empty b{display:block;color:#173529;margin-bottom:6px}.catalog-empty button{border:1px solid #bfd8c7;background:white;border-radius:9px;padding:10px 13px;margin-top:10px;color:#087b49;font-weight:800;cursor:pointer}.catalog-footer{text-align:center;color:#60766a;font-size:12px;margin-top:26px}.catalog-footer a{margin:0 7px;text-decoration:none}@media(max-width:800px){.catalog-shell{padding:0 15px 28px}.catalog-header{padding:10px 0}.catalog-header img{width:125px;height:47px}.catalog-header a:last-child{padding:9px 11px}.catalog-intro{margin:22px 0 14px;align-items:start}.catalog-intro p{font-size:12px}.catalog-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.catalog-photo{height:145px}.catalog-content{padding:10px;gap:5px}.catalog-tag{font-size:10px;left:6px;top:6px;padding:4px 6px}.catalog-content small{font-size:10px}.catalog-content h2{font-size:13px;min-height:33px}.catalog-content .catalog-value{font-size:20px;margin:1px 0}.catalog-meta{font-size:11px}.catalog-join{font-size:12px;padding:9px 8px}.catalog-live{font-size:10px;padding:6px 7px}}@media(max-width:350px){.catalog-shell{padding:0 10px 24px}.catalog-content .catalog-value{font-size:17px}.catalog-photo{height:115px}}
+</style>
 </head>
 <body>
-  <header class="market-header"><strong>JP Ofertas</strong><a href="/">← Voltar ao painel</a></header>
-  <main class="market">
-    <section class="hero"><span class="live-pill">● LEILÕES AO VIVO</span><h1>Ofertas da plataforma</h1><p>Veja ofertas de outras empresas e participe usando o mesmo cadastro.</p></section>
-    <div id="grid" class="grid"><div class="empty">Carregando ofertas...</div></div>
-  </main>
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
-  <script>
-  (async()=>{
-    const grid=document.getElementById('grid');
-    const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-    const money=n=>(+n||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
-    const fmt=v=>v?new Date(v).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):'Em andamento';
+<main class="catalog-shell">
+<div class="catalog-header"><a href="/apresentacao.html" aria-label="Início JP Leilões"><img src="/jp-leiloes-logo.svg?v=20260930-5" alt="JP Leilões"></a><a href="/apresentacao.html">← Início</a></div>
+<div class="catalog-intro"><div><h1>Leilões ao vivo</h1><p>Escolha um produto e participe do leilão.</p></div><span class="catalog-live" id="liveCount" role="status">Carregando</span></div>
+<input id="catalogSearch" class="catalog-search" type="search" placeholder="Buscar produto ou vendedor" aria-label="Buscar produto ou vendedor">
+<div id="catalogGrid" class="catalog-grid"><div class="catalog-empty">Buscando leilões...</div></div>
+<footer class="catalog-footer"><a href="/termos.html">Termos de uso</a> · <a href="/privacidade.html">Privacidade</a></footer>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+<script>
+(()=>{
+  const grid=document.getElementById('catalogGrid'),counter=document.getElementById('liveCount'),search=document.getElementById('catalogSearch');
+  const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const money=n=>(Number(n)||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
+  const remaining=t=>{const s=Math.max(0,Math.ceil((Date.parse(t)-Date.now())/1000));return [Math.floor(s/3600),Math.floor(s%3600/60),s%60].map(n=>String(n).padStart(2,'0')).join(':')};
+  const safeImage=v=>{if(!v)return '';try{const u=new URL(v,location.origin);return u.protocol==='https:'?u.href:''}catch{return ''}};
+  const active=l=>l.status==='live'&&(!l.starts_at||Date.parse(l.starts_at)<=Date.now())&&l.ends_at&&Date.parse(l.ends_at)>Date.now();
+  let data=[],loaded=false,busy=false;
+  if(!window.supabase){grid.innerHTML='<div class="catalog-empty">Não foi possível conectar. Atualize a página.</div>';counter.textContent='Indisponível';return}
+  const db=window.supabase.createClient('https://dsgnyfnddyxilakjwavu.supabase.co','sb_publishable_4-pk8-WndWKwy_8plTVTAA_KXUNf-Lr');
+  function render(){
+    const current=data.filter(active);counter.textContent=current.length+' ao vivo';
+    const query=search.value.trim().toLowerCase();
+    const visible=current.filter(l=>!query||[l.title,l.companyName].some(v=>String(v||'').toLowerCase().includes(query)));
+    if(!visible.length){grid.innerHTML='<div class="catalog-empty"><b>'+(query?'Nenhum produto encontrado.':'Nenhum leilão ao vivo agora.')+'</b>'+(query?'Experimente outra busca.':'Novas ofertas aparecerão aqui assim que forem publicadas.')+'</div>';return}
+    grid.innerHTML=visible.map(l=>{
+      const image=safeImage(l.image_url);
+      return `<a class="catalog-card" href="/o/${encodeURIComponent(String(l.id).replace(/-/g,''))}"><div class="catalog-photo">${image?`<img src="${esc(image)}" alt="${esc(l.title)}" loading="lazy">`:'<span aria-hidden="true">◇</span>'}<span class="catalog-tag">● Ao vivo</span></div><div class="catalog-content"><small>${esc(l.companyName||'JP Leilões')}</small><h2>${esc(l.title||'Produto')}</h2><div class="catalog-value">${money(l.current_bid??l.starting_bid)}</div><div class="catalog-meta"><span>Encerra em</span><b class="catalog-time" data-end="${esc(l.ends_at)}">${remaining(l.ends_at)}</b></div><div class="catalog-join">Ver leilão <span aria-hidden="true">→</span></div></div></a>`;
+    }).join('');
+  }
+  async function refresh(){
+    if(busy||document.hidden)return;busy=true;
     try{
-      const db=window.supabase.createClient('https://dsgnyfnddyxilakjwavu.supabase.co','sb_publishable_4-pk8-WndWKwy_8plTVTAA_KXUNf-Lr');
       const {data:auctions,error}=await db.rpc('public_live_auctions');
       if(error)throw error;
-      const now=Date.now();
-      const active=(auctions||[]).filter(a=>!a.ends_at||new Date(a.ends_at).getTime()>now);
-      if(!active.length){grid.innerHTML='<div class="empty"><b>Nenhum venda ao vivo neste momento.</b><br>Volte em breve para conferir novos ofertas.</div>';return;}
-      const ids=active.map(a=>a.id);
-      const {data:lots,error:lotsError}=await db.from('lots').select('id,auction_id,title,image_url,current_bid,starting_bid,valuation,lot_number,ends_at,status').in('auction_id',ids).eq('status','live').order('lot_number',{ascending:true});
-      if(lotsError)throw lotsError;
-      const first=new Map();
-      (lots||[]).forEach(l=>{if((!l.ends_at||new Date(l.ends_at).getTime()>now)&&!first.has(String(l.auction_id)))first.set(String(l.auction_id),l)});
-      const visible=active.filter(a=>first.has(String(a.id)));
-      if(!visible.length){grid.innerHTML='<div class="empty"><b>Nenhum produto disponível para ofertas agora.</b></div>';return;}
-      grid.innerHTML=visible.map(a=>{
-        const l=first.get(String(a.id));
-        const cover=l.image_url?`<img src="${esc(l.image_url)}" alt="${esc(l.title||a.title)}">`:'🔨';
-        return `<article class="card"><div class="cover">${cover}</div><div class="body"><div class="company">${esc(a.company_name||'Empresa parceira')}</div><h2>${esc(a.title||l.title||'Venda ao vivo')}</h2><div class="meta"><span class="live-pill">● Ao vivo</span><span>Termina ${fmt(a.ends_at||l.ends_at)}</span></div><div class="valuation">Valor de avaliação: <b>${money(l.valuation)}</b></div><div class="price">Oferta atual: ${money(l.current_bid||l.starting_bid)}</div><a class="join" href="/?produto=${encodeURIComponent(l.id)}">Ver venda e dar oferta</a></div></article>`;
-      }).join('');
-    }catch(e){console.error(e);grid.innerHTML='<div class="empty">Não foi possível carregar os ofertas agora. Tente novamente em alguns instantes.</div>';}
-  })();
-  </script>
+      const allowed=(auctions||[]).filter(a=>a.status==='live');
+      let rows=[];
+      if(allowed.length){
+        const {data:lots,error:le}=await db.from('lots').select('id,auction_id,title,image_url,current_bid,starting_bid,starts_at,ends_at,status').in('auction_id',allowed.map(a=>a.id)).eq('status','live').gt('ends_at',new Date().toISOString()).order('ends_at',{ascending:true});
+        if(le)throw le;const names=new Map(allowed.map(a=>[String(a.id),a.company_name]));rows=(lots||[]).filter(active).map(l=>({...l,companyName:names.get(String(l.auction_id))||'JP Leilões'}));
+      }
+      const changed=!loaded||JSON.stringify(rows)!==JSON.stringify(data);data=rows;loaded=true;if(changed)render();
+    }catch(err){
+      if(!loaded){counter.textContent='Indisponível';grid.innerHTML='<div class="catalog-empty"><b>Não foi possível carregar os leilões.</b><button type="button" id="retryCatalog">Tentar novamente</button></div>';grid.querySelector('#retryCatalog').onclick=refresh}
+    }finally{busy=false}
+  }
+  search.addEventListener('input',()=>{if(loaded)render()});
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)void refresh()});
+  setInterval(()=>{if(!loaded)return;const expired=data.some(l=>!active(l));if(expired){data=data.filter(active);render()}else document.querySelectorAll('.catalog-time').forEach(e=>e.textContent=remaining(e.dataset.end))},1000);
+  void refresh();setInterval(refresh,15000);
+})();
+</script>
 </body>
 </html>

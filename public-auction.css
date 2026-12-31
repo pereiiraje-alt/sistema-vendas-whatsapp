@@ -1,0 +1,169 @@
+/* Public JP Leilões — mobile-first, isolated from the seller/admin UI. */
+body.public-lot{background:#eff5f1!important;color:#172e25!important;font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+body.public-lot #app{padding:0!important;max-width:none!important;margin:0!important}
+body.public-lot .jp-public-v3{--ink:#102a20;--muted:#62786c;--green:#087b49;--line:#dce8e0;--pale:#edf8f1;--white:#fff;max-width:1240px;margin:0 auto;padding:0 32px 36px;color:var(--ink)}
+.jp-public-v3 *{box-sizing:border-box}
+.jp-auction-topbar{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:16px 0;border-bottom:1px solid var(--line);margin:0 0 24px}
+.jp-top-logo{display:flex;align-items:center;min-width:0;flex:0 1 auto;text-decoration:none}
+.jp-top-logo img{display:block;width:160px;height:54px;object-fit:contain;object-position:left center}
+.jp-top-catalog{display:inline-flex;align-items:center;justify-content:center;gap:8px;color:#fff;background:#103e2d;padding:12px 18px;border-radius:11px;font-size:14px;font-weight:780;text-decoration:none;white-space:nowrap}
+.jp-top-catalog:hover{background:#146443}
+.jp-auction-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 18px}
+.jp-auction-heading-main{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.jp-auction-label{font-size:clamp(22px,2.5vw,30px);letter-spacing:-.055em;font-weight:850}
+.jp-auction-state{display:inline-flex;align-items:center;gap:5px;padding:7px 10px;font-size:11px;font-weight:800;border-radius:7px;background:#e6eee8;color:#54665b;white-space:nowrap}
+.jp-auction-state.live{background:#dff4e7;color:#087a43}
+.jp-auction-state.scheduled{background:#fff2d7;color:#825600}
+.jp-auction-state.cancelled{background:#fbe9e6;color:#a23c2c}
+.jp-text-btn,.jp-text-link{display:inline-flex;align-items:center;gap:6px;border:0;background:transparent;color:#086f42;font-weight:800;text-decoration:none;cursor:pointer;padding:8px 0;font-size:14px;white-space:nowrap}
+.jp-text-btn:hover,.jp-text-link:hover{text-decoration:underline}
+.jp-auction-grid{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(340px,.8fr);gap:28px;align-items:start}
+.jp-auction-left,.jp-auction-right{min-width:0;display:flex;flex-direction:column;gap:16px}
+.jp-auction-media{min-width:0}
+.jp-gallery{overflow:hidden;background:#fff;border:1px solid var(--line);border-radius:18px;box-shadow:0 5px 20px #133d2810}
+.jp-gallery-stage{position:relative;background:linear-gradient(135deg,#f9fbfa,#e7f0ea);height:clamp(320px,40vw,500px);display:flex;align-items:center;justify-content:center}
+.jp-gallery-image{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;width:100%;height:100%;border:0;padding:12px;background:transparent;cursor:zoom-in}
+.jp-gallery-image img{width:100%;height:100%;object-fit:contain;display:block;max-width:100%;max-height:100%}
+.jp-gallery-arrow,.jp-gallery-zoom{position:absolute;z-index:2;display:grid;place-items:center;border:1px solid #d6e3d8;color:#174d33;background:#fff;border-radius:11px;box-shadow:0 4px 11px #113b2920;cursor:pointer;width:42px;height:42px;font-size:29px;font-weight:650;line-height:1;padding:0}
+.jp-gallery-arrow{top:50%;transform:translateY(-50%)}
+.jp-gallery-prev{left:12px}.jp-gallery-next{right:12px}
+.jp-gallery-zoom{right:12px;bottom:12px;font-size:23px}
+.jp-gallery-count{position:absolute;bottom:12px;left:12px;z-index:2;padding:7px 10px;background:#153c2de8;color:white;border-radius:7px;font-size:12px;font-weight:750;pointer-events:none}
+.jp-gallery-thumbs{display:flex;align-items:center;gap:9px;overflow-x:auto;padding:10px 13px;background:white;scrollbar-width:thin}
+.jp-gallery-thumb{flex:0 0 58px;width:58px;height:58px;padding:3px;border:2px solid #edf1ee;border-radius:9px;background:white;cursor:pointer}
+.jp-gallery-thumb.selected{border-color:#09874e}
+.jp-gallery-thumb img{display:block;width:100%;height:100%;object-fit:contain;border-radius:6px}
+.jp-gallery-empty{min-height:250px;display:grid;align-content:center;justify-items:center;color:#62786c;gap:8px}
+.jp-gallery-empty span{font-size:42px;color:#0f7851}
+.jp-auction-intro{background:transparent;padding:2px 0 4px;min-width:0}
+.jp-intro-pre{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 4px}
+.jp-intro-pre>span{font-size:11px;font-weight:850;color:#62786c;letter-spacing:.08em}
+.jp-auction-intro h1{font-size:clamp(24px,3vw,33px);font-weight:850;line-height:1.16;letter-spacing:-.045em;margin:0 0 12px;color:var(--ink);overflow-wrap:anywhere}
+.jp-auction-intro p{margin:0;color:var(--muted);font-size:15px}
+.jp-auction-intro p b{font-weight:800;color:#28533d;margin-left:4px}
+.jp-auction-actions{border-top:1px solid var(--line);padding-top:16px}
+.jp-seller-brief{display:flex;align-items:center;gap:11px;margin:0 0 13px}
+.jp-seller-avatar{display:grid;place-items:center;width:37px;height:37px;border-radius:10px;background:#1d5c3b;color:#fff;font-size:14px;font-weight:850}
+.jp-seller-brief b,.jp-seller-brief small{display:block}
+.jp-seller-brief b{font-size:14px}.jp-seller-brief small{font-size:12px;color:var(--muted);margin-top:3px}
+.jp-public-share{display:flex;gap:8px}
+.jp-outline-button,.jp-solid-button{flex:1;border:1px solid #bcd5c5;border-radius:10px;min-height:42px;padding:10px 13px;background:#fff;color:#086d42;font-size:13px;font-weight:800;cursor:pointer;text-align:center}
+.jp-solid-button{background:#107847;color:white;border-color:#107847}
+.jp-public-v3 .jp-bid-summary.bidbox{position:static;margin:0!important;padding:20px!important;background:#fff;border:1px solid var(--line)!important;border-radius:17px!important;box-shadow:0 5px 22px #153d2b0a!important;text-align:left!important;width:100%!important}
+.jp-bid-summary-metrics{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,.75fr);gap:12px;align-items:end}
+.jp-bid-summary-metrics>div{min-width:0}
+.jp-bid-summary-metrics>div>span{font-size:12px;color:#637a6d;font-weight:750;display:block;margin-bottom:9px}
+.jp-public-v3 .jp-bid-summary-metrics .bigprice{display:block;font-size:clamp(25px,3.2vw,41px)!important;line-height:1.1!important;font-weight:900;letter-spacing:-.055em;color:#087b49!important;margin:0!important;overflow-wrap:anywhere}
+.jp-countdown{text-align:right;border-left:1px solid #e6eee9;padding-left:12px}
+.jp-public-v3 .jp-countdown .bigtime{font-size:clamp(23px,2.65vw,35px)!important;font-weight:850;font-variant-numeric:tabular-nums;color:#193a2b!important;letter-spacing:-.06em;line-height:1.1;display:block;white-space:nowrap}
+.jp-bid-note{margin:14px 0 0!important;font-size:12px;line-height:1.5;color:var(--muted);padding-top:12px;border-top:1px solid #e7eee9}
+.jp-current-leader{margin-top:12px;color:#436652;font-size:13px}
+.jp-current-leader[hidden]{display:none!important}
+.jp-live-dock{background:#fff;border:1px solid var(--line);border-radius:16px;padding:15px 17px;box-shadow:0 7px 22px #133d280c;min-width:0}
+.jp-dock-meta{display:flex;justify-content:space-between;gap:10px;align-items:center;color:var(--muted);font-size:13px}
+.jp-dock-meta>div{min-width:0;display:flex;align-items:baseline;gap:7px;flex-wrap:wrap}
+.jp-dock-meta small{font-size:12px}
+.jp-dock-meta strong{font-size:18px;font-weight:900;color:var(--ink);letter-spacing:-.04em}
+.jp-public-v3 .jp-live-dock .public-slide-bid{height:64px!important;min-height:64px!important;display:block!important;margin:10px 0 0!important;padding:0!important;border-radius:12px!important;background:linear-gradient(100deg,#e0f6e8,#bcebcf)!important;color:#0f5533!important;box-shadow:none!important;border:1px solid #a3d6b5!important}
+.jp-public-v3 .jp-live-dock .slide-fill{background:#2bba6a;border-radius:10px;opacity:.85}
+.jp-public-v3 .jp-live-dock .slide-circle{width:48px;height:48px;left:8px;border-radius:9px;color:#087f45;font-size:34px;box-shadow:0 3px 12px #125a372e;background:#fff}
+.jp-public-v3 .jp-live-dock .slide-label{inset:0 46px 0 66px;font-size:14px!important;color:#0d4b2d;font-weight:850;letter-spacing:-.02em}
+.jp-public-v3 .jp-live-dock .slide-gavel{right:12px;color:#247548;font-size:19px;border:1px dashed #6caf83;width:29px;height:29px;border-radius:7px;display:grid;place-items:center}
+.jp-public-v3 .jp-live-dock .public-slide-bid:before{left:59px;opacity:.2;color:#139451;animation:none}
+.jp-dock-account{font-size:11px;color:#658171;text-align:center;margin:8px 0 0;min-height:14px}
+.jp-public-v3 .jp-bid-history.bidhistory{width:100%!important;min-width:0;margin:0!important;padding:17px!important;background:#fff;border:1px solid var(--line)!important;border-radius:16px!important;box-shadow:0 5px 22px #133d280a!important}
+.jp-section-title{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 12px}
+.jp-section-title h2{font-size:20px;font-weight:850;color:var(--ink);letter-spacing:-.045em;margin:0;line-height:1.2}
+.jp-history-indicator{font-size:10px;font-weight:750;color:#168a4e;white-space:nowrap}
+.jp-history-row{display:flex;gap:10px;align-items:center;padding:11px 7px;border-bottom:1px solid #edf3ee}
+.jp-history-row:last-child{border-bottom:none}
+.jp-history-row.is-leading{background:#edf8ef;border-radius:9px;border-bottom:0}
+.jp-history-avatar{width:30px;height:30px;display:grid;place-items:center;background:#e6f1e8;color:#257247;border-radius:8px;font-size:13px;font-weight:850;flex:0 0 30px}
+.jp-history-name{flex:1;min-width:0}
+.jp-history-name b,.jp-history-name small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.jp-history-name b{font-size:13px}.jp-history-name small{font-size:11px;color:var(--muted);margin-top:2px}
+.jp-history-row strong{font-size:14px;white-space:nowrap;color:#0e5332}
+.jp-history-empty{padding:20px 6px 19px;display:grid;justify-items:center;text-align:center;gap:6px;color:#526d5d}
+.jp-history-empty>span{display:grid;place-items:center;width:44px;height:44px;background:#e9f3eb;border-radius:12px;color:#12814d;font-size:27px;line-height:1}
+.jp-history-empty b{font-size:13px;font-weight:800}
+.jp-history-empty p{font-size:12px;margin:0;color:#77897d}
+.jp-account-button{width:100%;display:flex;justify-content:space-between;align-items:center;gap:8px;min-height:48px;background:#e3f2e7;border:1px solid #cce4d2;border-radius:11px;padding:11px 14px;color:#1a5d38;font-weight:800;font-size:14px;cursor:pointer}
+.jp-account-button span:first-child{font-size:18px}
+.jp-other-section{margin:30px 0 0;padding-top:24px;border-top:1px solid var(--line);scroll-margin-top:18px}
+.jp-other-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.jp-other-card{display:block;background:#fff;border:1px solid var(--line);border-radius:14px;overflow:hidden;text-decoration:none;color:var(--ink);box-shadow:0 4px 17px #173d2808;min-width:0}
+.jp-other-photo{position:relative;display:grid;place-items:center;background:#f7faf8;height:160px;overflow:hidden}
+.jp-other-photo img{width:100%;height:100%;object-fit:contain;padding:7px}
+.jp-other-photo>span:not(.jp-other-live){font-size:34px;color:#1b7749}
+.jp-other-live{position:absolute;top:8px;left:8px;background:#e4f5e8;color:#168047;padding:5px 7px;border-radius:5px;font-size:10px;font-weight:800}
+.jp-other-body{padding:12px;display:grid;gap:6px}
+.jp-other-body small{font-size:10px;color:#6b8575;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.jp-other-body h3{font-size:15px;line-height:1.3;margin:0;font-weight:800;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;min-height:38px}
+.jp-other-body>strong{font-size:21px;color:#0a7244;font-weight:900;letter-spacing:-.045em}
+.jp-other-time{font-size:12px;font-weight:780;font-variant-numeric:tabular-nums;color:#577261}
+.jp-other-action{display:flex;align-items:center;justify-content:space-between;gap:5px;padding:8px 0 0;border-top:1px solid #e8efe9;color:#0a7645;font-weight:800;font-size:13px;margin-top:1px}
+.jp-other-card:hover{border-color:#8fcaa1}
+.jp-others-empty{grid-column:1/-1;padding:17px;color:#60766a;background:#fff;border:1px solid #dce8e0;border-radius:11px;margin:0;font-size:13px}
+.jp-others-empty a{color:#087b49}
+.jp-auction-footer{display:flex;align-items:center;justify-content:center;gap:18px;margin:32px 0 3px;color:var(--muted);font-size:12px}
+.jp-auction-footer img{height:34px;width:110px;object-fit:contain}
+.jp-auction-footer a{color:#60786b;text-decoration:none}
+#jpAuctionDialog.jp-auction-dialog{width:min(500px,92vw);max-height:88dvh;box-sizing:border-box;overflow:auto;padding:17px;border:1px solid #dce8e0;border-radius:16px;background:#fff;color:#183529}
+#jpAuctionDialog.jp-photo-dialog{width:min(900px,94vw);max-height:92dvh}
+#jpAuctionDialog::backdrop{background:#0d2a20b0}
+.jp-dialog-head{display:flex;align-items:center;justify-content:space-between;gap:16px;margin:0 0 12px}
+.jp-dialog-head h2{font-size:20px;letter-spacing:-.04em;margin:0;color:#113829}
+.jp-icon-btn{width:34px;height:34px;display:grid;place-items:center;flex:0 0 34px;border:1px solid #dbe7df;border-radius:9px;background:#f7faf8;color:#234634;padding:0;font-size:24px;cursor:pointer}
+.jp-dialog-body{font-size:14px;line-height:1.55}
+.jp-dialog-body h3{font-size:17px;margin:0 0 12px}.jp-dialog-body p{margin:0 0 12px}
+.jp-detail-description{white-space:pre-wrap;overflow-wrap:anywhere}
+.jp-rule-list{padding-left:20px;margin:0;display:grid;gap:10px}
+.jp-detail-list{margin:16px 0 0}.jp-detail-list>div{display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-top:1px solid #e0eae3}
+.jp-detail-list dt{color:#60796a}.jp-detail-list dd{margin:0;font-weight:800;text-align:right}
+.jp-zoom-photo{display:block;max-width:100%;width:100%;max-height:72dvh;object-fit:contain;margin:0 auto}
+.jp-my-bid{display:flex;align-items:center;gap:8px;padding:12px 4px;border-bottom:1px solid #e7eee8;color:#183529;text-decoration:none}
+.jp-my-bid>div{min-width:0;flex:1}.jp-my-bid b,.jp-my-bid small{display:block;overflow-wrap:anywhere}.jp-my-bid small{color:#62786c}
+.jp-my-bid strong{white-space:nowrap;color:#0a7446}
+@media(max-width:800px){
+  body.public-lot .jp-public-v3{padding:0 16px 24px}
+  .jp-public-v3.has-live{padding-bottom:calc(172px + env(safe-area-inset-bottom,0px))!important}
+  .jp-auction-topbar{margin:0 0 17px;padding:10px 0;gap:12px}
+  .jp-top-logo img{width:126px;height:47px}
+  .jp-top-catalog{padding:10px 12px;font-size:12px;gap:6px}
+  .jp-auction-heading{margin-bottom:12px}
+  .jp-auction-heading-main{gap:8px}
+  .jp-auction-label{font-size:23px}
+  .jp-auction-state{font-size:10px;padding:6px 7px}
+  .jp-text-btn,.jp-text-link{font-size:12px}
+  .jp-auction-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:14px}
+  .jp-auction-left,.jp-auction-right{display:contents}
+  .jp-auction-media{order:1}.jp-auction-intro{order:2}.jp-bid-summary{order:3}.jp-bid-history{order:4}.jp-account-button{order:5}.jp-auction-actions{order:6}
+  .jp-gallery-stage{height:clamp(240px,83vw,370px)}
+  .jp-gallery-image{padding:7px}
+  .jp-gallery-arrow,.jp-gallery-zoom{width:36px;height:36px;font-size:24px}
+  .jp-gallery-prev{left:8px}.jp-gallery-next{right:8px}.jp-gallery-zoom{right:8px;bottom:8px}
+  .jp-gallery-count{left:8px;bottom:8px}
+  .jp-auction-intro h1{font-size:clamp(22px,6vw,28px);margin:0 0 9px}
+  .jp-auction-intro p{font-size:13px}
+  .jp-public-v3 .jp-bid-summary.bidbox{padding:16px!important}
+  .jp-bid-summary-metrics{gap:8px;grid-template-columns:minmax(0,1.12fr) minmax(0,.88fr)}
+  .jp-bid-summary-metrics>div>span{font-size:12px;margin-bottom:6px}
+  .jp-public-v3 .jp-bid-summary-metrics .bigprice{font-size:clamp(24px,7.1vw,34px)!important}
+  .jp-countdown{padding-left:8px}
+  .jp-public-v3 .jp-countdown .bigtime{font-size:clamp(22px,6.6vw,33px)!important}
+  .jp-live-dock{position:fixed;bottom:0;left:50%;transform:translateX(-50%);z-index:40;width:min(100%,680px);padding:11px 15px calc(12px + env(safe-area-inset-bottom,0px));border-radius:17px 17px 0 0;box-shadow:0 -6px 30px #102b2526}
+  .jp-dock-meta{font-size:12px}.jp-dock-meta strong{font-size:16px}
+  .jp-public-v3 .jp-live-dock .public-slide-bid{height:59px!important;min-height:59px!important;margin-top:7px!important}
+  .jp-public-v3 .jp-live-dock .slide-circle{width:43px;height:43px}
+  .jp-public-v3 .jp-live-dock .slide-label{inset:0 40px 0 58px;font-size:13px!important}
+  .jp-dock-account{font-size:10px;margin-top:6px}
+  .jp-other-section{margin-top:22px;padding-top:18px}
+  .jp-other-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+  .jp-other-photo{height:126px}
+  .jp-other-body{padding:9px;gap:4px}
+  .jp-other-body h3{font-size:13px;min-height:33px}
+  .jp-other-body>strong{font-size:18px}
+  .jp-section-title h2{font-size:18px}
+}
+@media(max-width:350px){body.public-lot .jp-public-v3{padding-left:10px;padding-right:10px}.jp-top-logo img{width:105px}.jp-top-catalog{padding:9px;font-size:11px}.jp-auction-label{font-size:20px}.jp-auction-state{font-size:9px}.jp-dock-meta{font-size:11px}.jp-dock-meta small{font-size:11px}.jp-public-v3 .jp-live-dock .slide-label{font-size:11px!important}}
+@media(prefers-reduced-motion:reduce){.jp-public-v3 *{scroll-behavior:auto!important;animation:none!important;transition:none!important}}

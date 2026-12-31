@@ -256,5 +256,17 @@
   };
 
   openLot=enhancedOpenLot;window.openLot=enhancedOpenLot;
-  const publicId=new URLSearchParams(location.search).get('produto');if(publicId)setTimeout(()=>enhancedOpenLot(publicId),350);
+  const publicParams=new URLSearchParams(location.search);
+  const publicId=publicParams.get('lote')||publicParams.get('produto');
+  if(publicId){
+    const started=Date.now();
+    const init=setInterval(()=>{
+      if(!window.lanceCertoBootDone&&Date.now()-started<8000)return;
+      clearInterval(init);
+      const page=document.querySelector('[data-jp-public-lot]');
+      // Live and scheduled public pages are refreshed by bid-history-live.js.
+      // Restore the existing winner/payment panel for already closed public offers.
+      if(!page||page.dataset.jpStatus==='ended')void enhancedOpenLot(publicId);
+    },250);
+  }
 })();

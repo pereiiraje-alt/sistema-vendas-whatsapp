@@ -131,7 +131,17 @@ async function leiloes(){await loadLots();app.innerHTML=`<div class="auction-hea
 function lotCard(l){return `<article class="product">${img(l)}<div><small>PRODUTO #${l.number}</small><h3>${esc(l.name)}</h3><p>Avaliação: ${money(l.valuation)}</p><span class="price">${money(l.current)}</span><div class="timer" data-end="${l.ends||''}">${l.ends?remaining(l.ends):'--:--:--'}</div><button class="primary full" onclick="openLot('${l.id}')">Ver produto e ofertar</button>${manualOfferAvailable(l)?`<button type="button" class="whatsapp full jp-manual-share-trigger" onclick="openManualLotShare('${l.id}')">Enviar manualmente</button>`:''}<button class="ghost full" onclick="sendLotToConfiguredWhatsapp('${l.id}')">WhatsApp automático</button></div></article>`}
 async function loadBids(l){let{data,error}=await timeout(db.from('bids').select('id,amount,created_at,participant_id').eq('lot_id',l.id).order('created_at',{ascending:false}).limit(30),7000,'carregar lances');if(error)return[];let ids=[...new Set((data||[]).map(x=>x.participant_id))],names={};if(ids.length){let{data:p}=await timeout(db.from('participants').select('id,full_name').in('id',ids),7000,'carregar participantes');(p||[]).forEach(x=>names[x.id]=x.full_name)}return(data||[]).map(b=>({user:names[b.participant_id]||'Participante',value:+b.amount,time:new Date(b.created_at).getTime(),participantId:b.participant_id}))}
 async function openLot(id){try{
-  let l=await loadPublicLot(id);l.bids=await loadBids(l);
+  let l=await loadPublicLot(id);
+  const isPublic=document.body.classList.contains('public-lot');
+  if(isPublic&&typeof window.jpRenderPublicAuction==='function'){
+    try{
+      const {data,error}=await timeout(db.rpc('public_bid_history',{p_lot_id:l.id}),7000,'carregar lances públicos');
+      if(error)throw error;
+      l.bids=(data||[]).map(b=>({user:b.participant_name||'Participante',value:+b.amount,time:new Date(b.created_at).getTime()}));
+    }catch(_){l.bids=await loadBids(l)}
+    window.jpRenderPublicAuction(l);tick();initSlideBid();return;
+  }
+  l.bids=await loadBids(l);
   const scheduled=l.status==='scheduled'&&l.starts&&Date.now()<new Date(l.starts);
   let ended=l.ends&&Date.now()>=new Date(l.ends);
   const nextBid=l.current+l.step;
@@ -217,10 +227,10 @@ function initSlideBid(){
       setPosition(maxX);
       if(label)label.textContent='Confirmando oferta...';
       try{
-        await bid(lotId);
+        await bid(lotId,slider.dataset.amount==null?undefined:Number(slider.dataset.amount));
       }finally{
         if(slider.isConnected){
-          if(label)label.textContent=participant?'Arraste para ofertar':'Arraste para cadastrar e ofertar';
+          if(label)label.textContent=slider.dataset.slideLabel||(participant?'Arraste para ofertar':'Arraste para cadastrar e ofertar');
           setTimeout(reset,450);
         }
       }
@@ -279,13 +289,13 @@ function initSlideBid(){
     thumb.addEventListener('pointerup',e=>{if(e.pointerType!=='touch')end(e);});
     thumb.addEventListener('pointercancel',e=>{if(e.pointerType!=='touch'&&dragging)reset();});
     slider.addEventListener('click',e=>e.preventDefault());
-    window.addEventListener('resize',()=>{if(!dragging&&!confirmed){maxX=Math.max(0,slider.clientWidth-thumb.offsetWidth-leftPad*2);setPosition(0);}});
+    if(typeof ResizeObserver==='function'){const resize=new ResizeObserver(()=>{if(!slider.isConnected){resize.disconnect();return}if(!dragging&&!confirmed){maxX=Math.max(0,slider.clientWidth-thumb.offsetWidth-leftPad*2);setPosition(0)}});resize.observe(slider)}
     maxX=Math.max(0,slider.clientWidth-thumb.offsetWidth-leftPad*2);
     setPosition(0);
   });
 }
 
-async function bid(id){try{let l=await loadPublicLot(id);if(l.status==='scheduled'&&l.starts&&Date.now()<new Date(l.starts))throw new Error('Este leilão ainda não começou. Aguarde o horário agendado.');if(!participant){pendingBid=id;registerModal.showModal();return}if(participant.companyId!==l.companyId){participant=null;pendingBid=id;registerModal.showModal();return}let amount=l.current+l.step;const bidClient=window.jpQuickBidClient||db;let{error}=await timeout(bidClient.rpc('place_bid',{p_lot_id:id,p_participant_id:participant.id,p_amount:amount}),7000,'registrar lance');if(error)throw error;await openLot(id)}catch(e){alert(e.message)}}
+async function bid(id,expectedAmount){try{let l=await loadPublicLot(id);if(l.status==='scheduled'&&l.starts&&Date.now()<new Date(l.starts))throw new Error('Este leilão ainda não começou. Aguarde o horário agendado.');if(!participant){pendingBid=id;registerModal.showModal();return}if(participant.companyId!==l.companyId){participant=null;pendingBid=id;registerModal.showModal();return}let amount=l.current+l.step;if(Number.isFinite(expectedAmount)&&Math.round(expectedAmount*100)!==Math.round(amount*100)){alert('O valor do lance mudou. Confira o novo valor antes de confirmar.');await openLot(id);return}const bidClient=window.jpQuickBidClient||db;let{error}=await timeout(bidClient.rpc('place_bid',{p_lot_id:id,p_participant_id:participant.id,p_amount:amount}),7000,'registrar lance');if(error)throw error;await openLot(id)}catch(e){alert(e.message)}}
 function offerShareUrl(id){
   const token=String(id||'').replace(/-/g,'');
   return new URL('/o/'+encodeURIComponent(token),location.origin).toString();
@@ -1070,3 +1080,4 @@ document.querySelector('#saveLot').onclick=async e=>{e.preventDefault();const in
 }catch(e){alert('Erro ao salvar lote: '+e.message)}};
 document.querySelector('#registerForm').onsubmit=async e=>{e.preventDefault();let id=pendingBid;if(!id)return;try{let l=await loadPublicLot(id);let email=remail.value.trim().toLowerCase(),password=rpassword.value;let{data,error}=await timeout(db.auth.signUp({email,password,options:{data:{full_name:rname.value.trim()}}}),7000,'criar cadastro');if(error)throw error;if(!data.user)throw new Error('Não foi possível criar o usuário.');let{data:p,error:pe}=await timeout(db.from('participants').insert({company_id:l.companyId,auth_user_id:data.user.id,full_name:rname.value.trim(),cpf:rcpf.value.trim(),phone:rphone.value.trim(),email,status:'approved'}).select().single(),7000,'salvar participante');if(pe)throw pe;participant={id:p.id,name:p.full_name,cpf:p.cpf,phone:p.phone,email:p.email,companyId:p.company_id};registerModal.close();pendingBid=null;await bid(id)}catch(e){alert('Cadastro: '+e.message)}};
 (async()=>{try{app.innerHTML='<div class="panel"><p>Conectando ao banco...</p></div>';await loadMyContext();let requestedLot=new URLSearchParams(location.search).get('lote');if(requestedLot){title.textContent='Oferta do produto';subtitle.textContent='Acompanhe e faça sua oferta';await openLot(requestedLot)}else await dashboard();window.lanceCertoBootDone=true;if(statusEl){statusEl.textContent='● Banco online';statusEl.style.color=''}}catch(e){console.error(e);bootError(e.message)}})();
+
