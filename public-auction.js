@@ -49,11 +49,13 @@
     container.querySelectorAll('[data-jp-zoom]').forEach(b=>b.addEventListener('click',()=>makeDialog('Foto do produto',`<img class="jp-zoom-photo" src="${esc(images[index])}" alt="${esc(l.name)}">`,'jp-photo-dialog')));
   }
   function historyRows(bids){
-    const rows=(bids||[]).slice(0,10).map((b,i)=>`<div class="jp-history-row${i===0?' is-leading':''}"><span class="jp-history-avatar" aria-hidden="true">${i===0?'★':esc(String(b.user||'P').trim().slice(0,1).toUpperCase())}</span><span class="jp-history-name"><b>${esc(b.user||'Participante')}</b><small>${i===0?'Maior lance · ':''}${b.time?new Date(b.time).toLocaleTimeString('pt-BR',{timeZone:'America/Sao_Paulo',hour:'2-digit',minute:'2-digit'}):''}</small></span><strong>${money(b.value)}</strong></div>`).join('');
-    return rows||'<div class="jp-history-empty"><span aria-hidden="true">◇</span><b>Ainda não há lances</b><p>Seja o primeiro a participar.</p></div>';
+    const list=(bids||[]).slice(0,30);
+    const row=(b,i)=>`<div class="jp-history-row${i===0?' is-leading':''}"><span class="jp-history-avatar" aria-hidden="true">${i===0?'★':esc(String(b.user||'P').trim().slice(0,1).toUpperCase())}</span><span class="jp-history-name"><b>${esc(b.user||'Participante')}</b><small>${i===0?'Maior lance':''}</small></span><time>${b.time?new Date(b.time).toLocaleTimeString('pt-BR',{timeZone:'America/Sao_Paulo',hour:'2-digit',minute:'2-digit',second:'2-digit'}):''}</time><strong>${money(b.value)}</strong></div>`;
+    if(!list.length)return '<div class="jp-history-empty"><span aria-hidden="true">◇</span><b>Ainda não há lances</b><p>Seja o primeiro a participar.</p></div>';
+    return list.slice(0,3).map(row).join('')+(list.length>3?`<details class="jp-more-history"><summary>Ver todos os lances recentes (${list.length})</summary>${list.slice(3).map((b,i)=>row(b,i+3)).join('')}</details>`:'');
   }
   function summary(l,status){
-    if(status==='live')return `<div class="jp-bid-summary-metrics"><div><span data-jp-price-label>${l.bids.length?'Maior lance':'Lance inicial'}</span><strong class="bigprice" data-jp-current>${money(l.current)}</strong></div><div class="jp-countdown"><span>◷ Encerra em</span><strong class="bigtime timer" data-jp-auction-end data-end="${esc(l.ends)}">${remaining(l.ends)}</strong></div></div><p class="jp-bid-note">${esc(extensionText())}</p><div class="jp-current-leader" data-jp-leader ${l.bids.length?'':'hidden'}>Maior ofertante: <b>${esc(l.bids[0]?.user||'')}</b></div>`;
+    if(status==='live')return `<div class="jp-bid-summary-metrics"><div><span data-jp-price-label>${l.bids.length?'Lance atual':'Lance inicial'}</span><strong class="bigprice" data-jp-current>${money(l.current)}</strong></div><div class="jp-countdown"><span>◷ Encerra em</span><strong class="bigtime timer" data-jp-auction-end data-end="${esc(l.ends)}">${remaining(l.ends)}</strong></div></div><p class="jp-bid-note">${esc(extensionText())}</p><div class="jp-current-leader" data-jp-leader ${l.bids.length?'':'hidden'}>Maior ofertante: <b>${esc(l.bids[0]?.user||'')}</b></div>`;
     if(status==='scheduled')return `<div class="jp-bid-summary-metrics"><div><span>Lance inicial</span><strong class="bigprice">${money(l.start)}</strong></div><div class="jp-countdown"><span>Começa em</span><strong class="bigtime timer" data-end="${esc(l.starts)}">${remaining(l.starts)}</strong></div></div><p class="jp-bid-note">Início: ${esc(clock(l.starts))}</p>`;
     return `<div class="ended"><small>RESULTADO DO LEILÃO</small><h3>${status==='cancelled'?'Leilão cancelado':'Leilão encerrado'}</h3><div class="bigprice">${money(l.current)}</div><p>${status==='cancelled'?'Esta oferta não aceita mais lances.':l.winnerId?'Produto arrematado.':'Acompanhe o resultado do leilão.'}</p></div>`;
   }
@@ -121,8 +123,8 @@
     const status=elapsedStatus(l),name=esc(l.name),seller=esc(currentSeller?.name||'Vendedor JP Leilões');
     const location=[currentSeller?.city,currentSeller?.state].filter(Boolean).join(' · ');
     app.innerHTML=`<div class="jp-public-v3${status==='live'?' has-live':''}" data-jp-public-lot="${esc(l.id)}" data-jp-status="${status}">
-      <div class="jp-auction-topbar"><a class="jp-top-logo" href="/apresentacao.html" aria-label="JP Leilões - Início"><img src="/jp-leiloes-logo.svg?v=20260930-5" alt="JP Leilões"></a><a class="jp-top-catalog" href="/explorar.html">Outros leilões <span aria-hidden="true">→</span></a></div>
-      <div class="jp-auction-heading"><div class="jp-auction-heading-main"><span class="jp-auction-label">Leilão online</span><span class="jp-auction-state ${status}"><span aria-hidden="true">●</span> ${auctionLabels[status]}</span></div><button type="button" class="jp-text-btn" data-jp-rules>Regras <span aria-hidden="true">↗</span></button></div>
+      <div class="jp-auction-topbar"><a class="jp-top-logo" href="/apresentacao.html" aria-label="JP Leilões - Início"><img src="/jp-leiloes-logo.svg?v=20260930-5" alt="JP Leilões"></a><nav class="jp-top-actions" aria-label="Navegação"><a class="jp-top-catalog" href="/explorar.html">Catálogo <span aria-hidden="true">→</span></a><a class="jp-group-link" data-jp-group hidden>Grupo de ofertas <span aria-hidden="true">↗</span></a></nav></div>
+      <div class="jp-auction-heading"><div class="jp-auction-heading-main"><span class="jp-auction-label">Leilão</span><span class="jp-auction-state ${status}"><span aria-hidden="true">●</span> ${auctionLabels[status]}</span></div><button type="button" class="jp-text-btn" data-jp-rules>Regras <span aria-hidden="true">↗</span></button></div>
       <div class="jp-auction-grid">
         <div class="jp-auction-left">
           <section class="jp-auction-media">${gallery(l)}</section>
@@ -130,17 +132,21 @@
           <section class="jp-auction-actions"><div class="jp-seller-brief"><span class="jp-seller-avatar" aria-hidden="true">JP</span><div><b>${seller}</b><small>${esc(location||'Publicado em JP Leilões')}</small></div></div><div class="jp-public-share"><button type="button" class="jp-outline-button" data-jp-share>Compartilhar oferta</button><button type="button" class="jp-outline-button" data-jp-copy>Copiar link</button></div></section>
         </div>
         <div class="jp-auction-right">
-          <section class="bidbox jp-bid-summary">${summary(l,status)}</section>
-          ${status==='live'?bidDock(l):''}
+          <section class="bidbox jp-bid-summary">${summary(l,status)}${status==='live'?bidDock(l):''}</section>
           <section class="bidhistory jp-bid-history"><div class="jp-section-title"><h2>Últimos lances</h2><span class="jp-history-indicator">● Em tempo real</span></div><div data-jp-history-rows>${historyRows(l.bids)}</div></section>
           <button type="button" class="jp-account-button" data-jp-account><span aria-hidden="true">▤</span> Meus lances e arremates <span aria-hidden="true">›</span></button>
         </div>
       </div>
-      <section class="jp-other-section" id="outros-leiloes"><div class="jp-section-title"><h2>Outros leilões ao vivo</h2><a class="jp-text-link" href="/explorar.html">Ver catálogo →</a></div><div class="jp-other-grid" data-jp-other-list><p class="jp-others-empty">Buscando outros leilões...</p></div></section>
+      <section class="jp-other-section" id="outros-leiloes"><div class="jp-section-title"><h2>Outros leilões ao vivo</h2><a class="jp-text-link" href="/explorar.html?status=live">Ver todos →</a></div><div class="jp-other-grid" data-jp-other-list><p class="jp-others-empty">Buscando outros leilões...</p></div></section>
       <footer class="jp-auction-footer"><img src="/jp-leiloes-logo.svg?v=20260930-5" alt="JP Leilões"><a href="/termos.html">Termos</a><a href="/privacidade.html">Privacidade</a></footer>
     </div>`;
     const root=app.querySelector('.jp-public-v3');
     setupGallery(root,l);
+    if(window.jpGroupInvite){
+      void timeout(window.jpGroupInvite.get(db,l.companyId),7000,'carregar convite do grupo').then(groups=>{
+        if(root.isConnected&&groups.length)window.jpGroupInvite.makeLink(root.querySelector('[data-jp-group]'),groups[0].invite_url);
+      }).catch(()=>{});
+    }
     root.querySelector('[data-jp-rules]').onclick=()=>makeDialog('Regras do leilão',ruleBody());
     root.querySelector('[data-jp-details]').onclick=()=>makeDialog('Detalhes do produto',`<h3>${name}</h3>${l.desc?`<p class="jp-detail-description">${esc(l.desc)}</p>`:'<p>Não há descrição adicional cadastrada.</p>'}<dl class="jp-detail-list"><div><dt>Valor de avaliação</dt><dd>${money(l.valuation)}</dd></div><div><dt>Lance inicial</dt><dd>${money(l.start)}</dd></div><div><dt>Incremento</dt><dd>${money(l.step)}</dd></div><div><dt>Vendedor</dt><dd>${seller}</dd></div></dl>`);
     root.querySelector('[data-jp-share]').onclick=()=>shareWhats(l.id);
@@ -151,3 +157,4 @@
     document.dispatchEvent(new CustomEvent('jp-public-auction-rendered',{detail:{id:l.id}}));
   };
 })();
+

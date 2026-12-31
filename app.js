@@ -760,6 +760,17 @@ async function config(){
   const reminder=settings.payment_reminder_template||DEFAULT_WHATSAPP_MESSAGE_TEMPLATES.reminder;
   app.innerHTML=`<div class="panel"><h3>Configurações</h3><p>Empresa conectada: <b>${esc(currentCompany.name)}</b></p></div>
   <section class="panel wa-template-settings">
+    <div class="wa-template-card">
+      <h2>Grupo de ofertas</h2>
+      <p class="muted">Cadastre o link de convite do grupo de WhatsApp que os visitantes poderão acessar pelo leilão e pelo catálogo. O link será público. Não é necessário conectar o WhatsApp automático.</p>
+      <label for="publicOfferGroupLink">Link de convite do WhatsApp</label>
+      <input id="publicOfferGroupLink" type="url" maxlength="300" placeholder="https://chat.whatsapp.com/..." autocomplete="off" style="width:100%;margin:8px 0 12px" disabled>
+      <div class="wa-template-actions"><a id="publicOfferGroupTest" class="ghost" hidden target="_blank" rel="noopener noreferrer">Abrir grupo</a><button type="button" class="primary" id="savePublicOfferGroup" disabled>Salvar link do grupo</button></div>
+      <p id="publicOfferGroupStatus" class="muted" role="status">Carregando link...</p>
+      <small class="muted">Para retirar o botão público, apague o link e salve.</small>
+    </div>
+  </section>
+  <section class="panel wa-template-settings">
     <div class="wa-template-head"><div><small>WHATSAPP</small><h2>Mensagens do WhatsApp</h2><p class="muted">Edite os textos padrão. As palavras entre chaves são preenchidas automaticamente no momento do envio.</p></div></div>
 
     <div class="wa-template-card">
@@ -790,7 +801,7 @@ async function config(){
     <div id="waTemplateStatus" class="muted" aria-live="polite"></div>
   </section>
   <style>
-    .wa-template-settings{max-width:980px}.wa-template-head small{font-size:10px;font-weight:900;letter-spacing:.08em;color:#16864a}.wa-template-head h2{margin:5px 0 4px}
+    #publicOfferGroupTest[hidden]{display:none!important}.wa-template-settings{max-width:980px}.wa-template-head small{font-size:10px;font-weight:900;letter-spacing:.08em;color:#16864a}.wa-template-head h2{margin:5px 0 4px}
     .wa-template-card{margin-top:18px;padding:18px;border:1px solid #dce7e1;border-radius:16px;background:#fbfdfc}.wa-template-card h3{margin:0 0 5px}
     .wa-template-card textarea{width:100%;min-height:210px;box-sizing:border-box;border:1px solid #cad8d0;border-radius:12px;padding:13px;font:inherit;line-height:1.45;resize:vertical;background:#fff;color:#102019}
     .wa-template-card textarea:focus{outline:none;border-color:#18b85d;box-shadow:0 0 0 3px rgba(24,184,93,.1)}
@@ -800,6 +811,36 @@ async function config(){
     @media(max-width:650px){.wa-template-card{padding:14px}.wa-template-card textarea{min-height:240px}.wa-template-actions{display:grid;grid-template-columns:1fr}.wa-template-actions button{width:100%}}
   </style>`;
 
+  const groupInput=document.getElementById('publicOfferGroupLink');
+  const groupSave=document.getElementById('savePublicOfferGroup');
+  const groupStatus=document.getElementById('publicOfferGroupStatus');
+  const groupTest=document.getElementById('publicOfferGroupTest');
+  const companyId=currentCompany.id,companyName=currentCompany.name;
+  const groupHelper=window.jpGroupInvite;
+  const updateGroupPreview=()=>groupHelper.makeLink(groupTest,groupInput.value);
+  if(groupHelper){
+    void (async()=>{
+      try{
+        const {data,error}=await timeout(db.from('company_public_offer_groups').select('invite_url').eq('company_id',companyId).maybeSingle(),7000,'carregar link do grupo');
+        if(error)throw error;
+        groupInput.value=data?.invite_url||'';groupInput.disabled=false;groupSave.disabled=false;updateGroupPreview();
+        groupStatus.textContent=groupInput.value?'Link público cadastrado.':'Nenhum convite cadastrado.';
+      }catch(e){groupStatus.textContent='Não foi possível carregar o convite. Abra Configurações novamente para tentar.'}
+    })();
+    groupInput.addEventListener('input',updateGroupPreview);
+    groupSave.onclick=async()=>{
+      const invite=groupHelper.normalize(groupInput.value);
+      if(invite===null){groupStatus.textContent='Cole um link de convite válido: https://chat.whatsapp.com/...';return}
+      groupSave.disabled=true;groupInput.disabled=true;groupStatus.textContent='Salvando...';
+      try{
+        const {data,error}=await timeout(db.from('company_public_offer_groups').upsert({company_id:companyId,company_name:companyName,invite_url:invite||null},{onConflict:'company_id'}).select('invite_url').single(),7000,'salvar link do grupo');
+        if(error)throw error;
+        groupInput.value=data?.invite_url||'';updateGroupPreview();
+        groupStatus.textContent=invite?'✓ Link salvo. O botão está disponível nos leilões e no catálogo.':'✓ Link removido. O botão público foi ocultado.';
+      }catch(e){groupStatus.textContent='Não foi possível salvar: '+(e.message||e)}
+      finally{groupSave.disabled=false;groupInput.disabled=false}
+    };
+  }else groupStatus.textContent='Atualize a página para carregar a opção de grupo.';
   const productEl=document.getElementById('waProductTemplate');
   const winnerEl=document.getElementById('waWinnerTemplate');
   const reminderEl=document.getElementById('waReminderTemplate');
@@ -1080,4 +1121,5 @@ document.querySelector('#saveLot').onclick=async e=>{e.preventDefault();const in
 }catch(e){alert('Erro ao salvar lote: '+e.message)}};
 document.querySelector('#registerForm').onsubmit=async e=>{e.preventDefault();let id=pendingBid;if(!id)return;try{let l=await loadPublicLot(id);let email=remail.value.trim().toLowerCase(),password=rpassword.value;let{data,error}=await timeout(db.auth.signUp({email,password,options:{data:{full_name:rname.value.trim()}}}),7000,'criar cadastro');if(error)throw error;if(!data.user)throw new Error('Não foi possível criar o usuário.');let{data:p,error:pe}=await timeout(db.from('participants').insert({company_id:l.companyId,auth_user_id:data.user.id,full_name:rname.value.trim(),cpf:rcpf.value.trim(),phone:rphone.value.trim(),email,status:'approved'}).select().single(),7000,'salvar participante');if(pe)throw pe;participant={id:p.id,name:p.full_name,cpf:p.cpf,phone:p.phone,email:p.email,companyId:p.company_id};registerModal.close();pendingBid=null;await bid(id)}catch(e){alert('Cadastro: '+e.message)}};
 (async()=>{try{app.innerHTML='<div class="panel"><p>Conectando ao banco...</p></div>';await loadMyContext();let requestedLot=new URLSearchParams(location.search).get('lote');if(requestedLot){title.textContent='Oferta do produto';subtitle.textContent='Acompanhe e faça sua oferta';await openLot(requestedLot)}else await dashboard();window.lanceCertoBootDone=true;if(statusEl){statusEl.textContent='● Banco online';statusEl.style.color=''}}catch(e){console.error(e);bootError(e.message)}})();
+
 

@@ -32,14 +32,14 @@
           lastPanel=panel;lastRows=signature;
           if(root&&typeof window.jpPublicHistoryRows==='function'){
             const rows=panel.querySelector('[data-jp-history-rows]');
-            if(rows)rows.innerHTML=window.jpPublicHistoryRows(bids.map(b=>({user:b.participant_name,value:+b.amount,time:new Date(b.created_at).getTime()})));
+            if(rows){const opened=rows.querySelector('details')?.open;rows.innerHTML=window.jpPublicHistoryRows(bids.map(b=>({user:b.participant_name,value:+b.amount,time:new Date(b.created_at).getTime()})));if(opened&&rows.querySelector('details'))rows.querySelector('details').open=true;}
           }else{
             const rows=bids.map((b,i)=>`<div class="row"><span><b>${i===0?'★ ':''}${safe(b.participant_name||'Participante')}</b><br><small>${clock(b.created_at)}</small></span><b>${brl(b.amount)}</b></div>`).join('');
             panel.innerHTML=`<h3>Últimos lances</h3>${rows||'<p class="muted">Nenhum lance ainda — seja o primeiro!</p>'}`;
           }
         }
         if(root){
-          const label=root.querySelector('[data-jp-price-label]');if(label)label.textContent=bids.length?'Maior lance':'Lance inicial';
+          const label=root.querySelector('[data-jp-price-label]');if(label)label.textContent=bids.length?'Lance atual':'Lance inicial';
           const leader=root.querySelector('[data-jp-leader]');if(leader){leader.hidden=!bids.length;if(bids.length)leader.querySelector('b').textContent=bids[0].participant_name||'Participante'}
         }
       }
@@ -67,3 +67,4 @@
   void refreshBidHistory();
   setInterval(refreshBidHistory,4000);
 })();
+
