@@ -199,3 +199,14 @@ body.public-lot .jp-public-v3{max-width:1300px}
   .jp-public-v3 .jp-bid-summary .bigprice{font-size:clamp(24px,7.1vw,34px)!important}
 }
 @media(max-width:390px){.jp-top-logo img{width:94px}.jp-top-actions{gap:5px}.jp-group-link,.jp-top-catalog{font-size:10px;padding:8px 7px}.jp-history-row{gap:6px}.jp-history-row time{font-size:10px}}
+
+/* Deep green public brand band: white and green elements of the original JP mark remain legible. */
+.jp-auction-topbar{background:#0b2e21;box-shadow:0 0 0 100vmax #0b2e21;clip-path:inset(0 -100vmax);border-bottom-color:#244c3b;color:#fff}
+.jp-top-logo{border-radius:5px}
+.jp-top-logo img{width:116px;height:70px;object-position:left center}
+.jp-top-catalog{background:#164b34;border:1px solid #52926b;color:#fff}
+.jp-top-catalog:hover{background:#226044}
+.jp-auction-topbar a:focus-visible{outline:2px solid #83e6a9;outline-offset:3px}
+.jp-auction-footer img{background:#0b2e21;padding:5px 10px;height:48px;width:92px;border-radius:7px}
+@media(max-width:800px){.jp-top-logo img{width:94px;height:58px}.jp-auction-topbar{padding-block:8px}}
+@media(max-width:390px){.jp-top-logo img{width:85px;height:55px}}
